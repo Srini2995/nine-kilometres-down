@@ -98,6 +98,7 @@ canvas, img, picture { display: block; }
 html:not([data-mode="live"]) .stop:not(.hero) { background: rgb(var(--veil)); }
 html:not([data-mode="live"]) .stop.hero { background: #86cfe3; }
 .still picture, .still img { width: 100%; height: 100%; } .still img { object-fit: cover; }
+@media (min-aspect-ratio: 85/100) { .still img { object-position: 76% 50%; } } /* in a narrow window, keep the animal and not the empty water */
 
 /* Diving: each stop holds its words still while the sea goes by, and the answer waits until you have done something. */
 [data-mode="live"] .stop { min-height: 214vh; min-height: 214svh; padding: 30vh 0; padding: 30svh 0; }

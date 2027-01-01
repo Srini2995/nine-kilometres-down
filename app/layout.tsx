@@ -17,7 +17,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: "#5cb9d2", colorScheme: "dark", viewportFit: "cover" };
 
 // Decides before the first paint whether this visitor dives or looks at pictures, so that nothing jumps later.
-const MODE = `(function(){var h=document.documentElement;try{var s=null;try{s=localStorage.getItem("nkd-mode")}catch(e){}var r=matchMedia("(prefers-reduced-motion: reduce)").matches,g=!!document.createElement("canvas").getContext("webgl2");h.dataset.mode=g&&(s?s==="live":!r)?"live":"still"}catch(e){h.dataset.mode="still"}})()`;
+const MODE = `(function(){var h=document.documentElement;h.dataset.tone=location.pathname==="/"?"shallow":"deep";try{var s=null;try{s=localStorage.getItem("nkd-mode")}catch(e){}var r=matchMedia("(prefers-reduced-motion: reduce)").matches,g=!!document.createElement("canvas").getContext("webgl2");h.dataset.mode=g&&(s?s==="live":!r)?"live":"still"}catch(e){h.dataset.mode="still"}})()`;
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

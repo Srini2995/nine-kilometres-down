@@ -23,7 +23,7 @@ export function Dive() {
     const giveUp = (why: unknown) => { console.warn("Showing still pictures instead:", why); stop(); root().dataset.mode = "still"; dispatchEvent(new Event("nkd-mode")); };
 
     async function begin() {
-      if (starting || dive || root().dataset.mode !== "live") return; starting = true;
+      if (starting || dive || root().dataset.mode !== "live") return; starting = true; root().dataset.tone = "shallow";
       try {
         const { Dive: E } = await import("@/engine/dive");
         if (gone || root().dataset.mode !== "live") return;

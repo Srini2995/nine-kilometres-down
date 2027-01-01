@@ -143,6 +143,27 @@ test("links go somewhere, and every page describes itself", async ({ page, reque
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Nothing at this depth");
 });
 
+test("the first picture fills the screen and has the right colours before the sea has started", async ({ browser }) => {
+  for (const size of [{ width: 903, height: 1002 }, { width: 390, height: 844 }, { width: 1280, height: 1024 }]) {
+    const c = await browser.newContext({ viewport: size }), page = await c.newPage();
+await page.route("**/*.js", (r) => r.abort()); // only what arrives with the page itself
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await expect(page.locator("html")).toHaveAttribute("data-mode", "live");
+    await expect(page.locator("html")).toHaveAttribute("data-tone", "shallow");
+    const b = (await page.locator(".hero .still img").boundingBox())!;
+    expect(Math.round(b.width)).toBe(size.width); expect(b.height).toBeGreaterThanOrEqual(size.height - 1);
+    await c.close();
+  }
+});
+
+test("colours stay right when you go from page to page", async ({ page }) => {
+  await page.goto("/"); await ready(page);
+  await page.getByRole("link", { name: "What’s real" }).first().click(); await expect(page).toHaveURL("/made");
+  await expect(page.locator(".top .mark")).toHaveCSS("color", "rgb(234, 245, 243)");
+  await page.getByRole("link", { name: "Nine Kilometres Down, start" }).click(); await ready(page);
+  await expect(page.locator(".top .mark")).toHaveCSS("color", "rgb(4, 40, 59)");
+});
+
 test("an animal in the guide can be turned with the keyboard", async ({ page }) => {
   await page.goto("/guide/dumbo-octopus");
   const model = page.locator(".specimen[data-ready]"); await model.waitFor({ timeout: 60_000 });

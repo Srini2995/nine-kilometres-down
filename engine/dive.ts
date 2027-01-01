@@ -9,10 +9,11 @@ import { glow, paint, Stage } from "./stage";
 import { alarm, barreleye, comb, squid, whale } from "./twilight";
 import type { Stop, Tick } from "./types";
 import { sea, setDepth } from "./water";
+import { LEVELS, Quality } from "@/lib/quality";
 import { sink } from "@/lib/travel";
 import { ORDER, DEPTHS, type StopId } from "@/lib/stops";
 
-const APART = 30, LEVELS = [1, 0.82, 0.66, 0.52];
+const APART = 30;
 /** How far a scene may run past the edges of a phone. */
 const BLEED: Partial<Record<string, number>> = { sardines: 1.55, ledge: 1.5, vent: 1.5, living: 1.5, alarm: 1.1, snailfish: 1.12, crystal: 1.15, barreleye: 1.1, angler: 1.05 };
 
@@ -37,7 +38,7 @@ export class Dive {
   private readonly orb: Points;
   private readonly pointer = new Vector2(0.35, 0.1);
   private pointerAt = -99; private held = false; private readonly lamp = new Vector3(2, 0, 2.7); private readonly wake = new Vector2(); private speed = 0;
-  private sections: Section[] = []; private raf = 0; private before = 0; private time = 0; private level = 0; private late: number[] = []; private calm = 0; private stopped = false; private frozen = false; private guide = -1; private readonly ray = new Vector3(); private swing = 0; private lastU = 0; private finale = 0; private still = false;
+  private sections: Section[] = []; private raf = 0; private before = 0; private time = 0; private stopped = false; private frozen = false; private readonly quality = new Quality(); private guide = -1; private readonly ray = new Vector3(); private swing = 0; private lastU = 0; private finale = 0; private still = false;
   u = 0;
   /** True while frames are worked out but not drawn, so that nothing waiting to be sent is thrown away. */
   keep = false;
@@ -58,7 +59,7 @@ export class Dive {
     this.cup = o.drawing ? new Cup(o.drawing) : null;
     scene.add(background(), snow(o.touch ? 1500 : 2600), this.bubbles.mesh, this.sparks.mesh, this.smoke.mesh, this.orb); if (this.cup) scene.add(this.cup.group);
     this.stops.forEach((s, i) => { if (s) { s.group.position.y = -APART * i; s.group.visible = false; scene.add(s.group); } });
-    if (o.touch) this.level = 1;
+    if (o.touch) this.quality.level = 1;
     this.resize();
   }
 
@@ -70,7 +71,7 @@ export class Dive {
 
   readonly resize = () => {
     const c = this.o.canvas, w = c.clientWidth || innerWidth, h = c.clientHeight || innerHeight, dpr = Math.min(window.devicePixelRatio || 1, this.o.touch ? 3 : 2), most = this.o.touch ? 3.3e6 : 5.5e6;
-    const k = Math.min(dpr, Math.sqrt(most / (w * h))) * LEVELS[this.level]!;
+    const k = Math.min(dpr, Math.sqrt(most / (w * h))) * LEVELS[this.quality.level]!;
     this.stage.resize(w * k, h * k, 4);
     this.place();
   };
@@ -100,7 +101,7 @@ export class Dive {
 
   prepare(i: number) {
     const s = this.stops[i]; if (!s || this.loaded.has(i)) return this.loaded.get(i);
-    const p = s.load().then(() => { s.group.visible = true; return this.stage.renderer.compileAsync(s.group, this.stage.camera, this.stage.scene); }).then(() => { this.stage.warm(s.group); s.group.visible = false; this.done.add(i); });
+    const p = s.load().then(() => { s.group.visible = true; return this.stage.renderer.compileAsync(s.group, this.stage.camera, this.stage.scene); }).then(() => { performance.mark(`warm-${s.id}`); this.stage.warm(s.group); performance.measure(`ready-${s.id}`, `warm-${s.id}`); s.group.visible = false; this.done.add(i); });
     this.loaded.set(i, p); return p;
   }
 
@@ -110,7 +111,7 @@ export class Dive {
   }
   private readonly tick = (now: number) => {
     if (this.stopped) return; this.raf = requestAnimationFrame(this.tick); if (document.hidden) { this.before = now; return; }
-    const ms = now - this.before; this.before = now; this.adapt(ms);
+    const ms = now - this.before; this.before = now; if (this.quality.frame(ms)) this.resize();
     const goal = this.one >= 0 ? this.one : this.travel(window.scrollY, innerHeight), dt = Math.min(ms, 70) / 1000; this.u = Math.abs(goal - this.u) > 2.5 ? goal : follow(this.u, goal, 6.5, dt);
     this.step(dt);
   };
@@ -148,7 +149,7 @@ export class Dive {
     });
     // The cup: in your hand at the surface, then on its line in the corner, then back in your hand.
     if (this.cup) { const away = ease(0.02, 0.55, u), high = this.high, now = shrink(depth), n = this.narrow, drop = (u - this.lastU) / Math.max(dt, 1e-3); this.lastU = u; this.swing = follow(this.swing, Math.max(-1, Math.min(1, drop * 0.5)) + Math.sin(this.time * 0.7) * 0.05, 3, dt);
-    const big = n ? 1.75 : 2.5, x0 = n ? wide * 0.19 : wide * 0.235, y0 = n ? high * 0.085 : -high * 0.02, x1 = wide * 0.5 - (n ? 0.62 : 0.95), y1 = -high * 0.5 + (n ? 0.86 : 0.98), out = this.finale, x = mix(mix(x0, x1, away), n ? 0 : wide * 0.235, out), y = mix(mix(y0, y1, away) + Math.sin(this.time * 0.8) * 0.05, n ? high * 0.19 : 0, out), size = mix(mix(big, n ? 0.84 : 1.02, away), big, out), close = mix(1, 0.24, ease(0.0, 0.7, u)), at = new Vector3(x * close, y * close, -this.far * close).applyMatrix4(camera.matrixWorld); // held nearer the eye on the way down, so that nothing gets in front of it
+    const big = n ? 1.75 : Math.min(2.5, wide * 0.235), x0 = n ? wide * 0.19 : wide * 0.235, y0 = n ? high * 0.085 : -high * 0.02, x1 = wide * 0.5 - (n ? 0.62 : 0.95), y1 = -high * 0.5 + (n ? 0.86 : 0.98), out = this.finale, x = mix(mix(x0, x1, away), n ? 0 : wide * 0.235, out), y = mix(mix(y0, y1, away) + Math.sin(this.time * 0.8) * 0.05, n ? high * 0.19 : 0, out), size = mix(mix(big, n ? 0.84 : 1.02, away), big, out), close = mix(1, 0.24, ease(0.0, 0.7, u)), at = new Vector3(x * close, y * close, -this.far * close).applyMatrix4(camera.matrixWorld); // held nearer the eye on the way down, so that nothing gets in front of it
     this.cup.set(at, size * close, now, this.swing * (1 - out), out * 0.9, this.time); this.cup.group.quaternion.copy(camera.quaternion);
     this.cup.group.visible = !this.still; }
 
@@ -185,10 +186,6 @@ export class Dive {
   /** For still pictures: no cup, no readouts. */
   pose(u: number, still: boolean, lamp?: [number, number]) { this.u = u; this.lastU = u; this.still = still; if (lamp) { this.point(...lamp); } }
 
-  private adapt(ms: number) {
-    if (ms > 400) return; this.late.push(ms); if (this.late.length < 40) return; const t = this.late.sort((a, b) => a - b)[24]!; this.late = [];
-    if (t > 24 && this.level < LEVELS.length - 1) { this.level++; this.calm = -12; this.resize(); } else if (t < 17.8) { if (++this.calm > 8 && this.level > 0) { this.level--; this.calm = -40; this.resize(); } } else this.calm = Math.min(this.calm, 0);
-  }
   dispose() { this.stopped = true; cancelAnimationFrame(this.raf); this.stage.scene.traverse((m) => { if (m instanceof Mesh || m instanceof Points) m.geometry.dispose(); }); this.stage.dispose(); }
 }
 export { ORDER, DEPTHS, type StopId };

@@ -47,7 +47,7 @@ canvas, img, picture { display: block; }
 @supports (height: 100dvh) { [data-mode="live"] .sea { height: 100dvh; } }
 
 [data-mode="live"] .gauge { display: block; position: fixed; z-index: 4; right: calc(18.6vh + 0.8rem); bottom: 2.6rem; text-align: right; color: var(--ink); transition: color 0.5s, opacity 0.5s; pointer-events: none; font-size: 0.98rem; line-height: 1.25; font-variant-numeric: tabular-nums; }
-.gauge::before { content: ""; position: absolute; z-index: -1; inset: -2.4rem -2rem -2.4rem -3.5rem; background: radial-gradient(closest-side, rgba(var(--veil), 0.85), rgba(var(--veil), 0.72) 55%, transparent); }
+.gauge { --halo: rgba(var(--veil), 0.9); text-shadow: 0 0 2px var(--halo), 0 0 5px var(--halo), 0 0 9px var(--halo), 0 0 16px var(--halo), 0 0 26px var(--halo), 0 0 40px var(--halo); }
 .gauge .metres { font-family: var(--display), sans-serif; font-size: clamp(2.1rem, 3.4vw, 3.3rem); line-height: 1; }
 .gauge .metres span { font-variation-settings: "wdth" 150, "wght" 340; }
 
@@ -97,7 +97,7 @@ canvas, img, picture { display: block; }
 .hero .still { background: #86cfe3; }
 html:not([data-mode="live"]) .stop:not(.hero) { background: rgb(var(--veil)); }
 html:not([data-mode="live"]) .stop.hero { background: #86cfe3; }
-.still img { width: 100%; height: 100%; object-fit: cover; }
+.still picture, .still img { width: 100%; height: 100%; } .still img { object-fit: cover; }
 
 /* Diving: each stop holds its words still while the sea goes by, and the answer waits until you have done something. */
 [data-mode="live"] .stop { min-height: 214vh; min-height: 214svh; padding: 30vh 0; padding: 30svh 0; }
@@ -181,6 +181,7 @@ html:not([data-mode="live"]) .end .card { display: block; }
 
 /* Away from the dive the top line stays at the top of the page. */
 body:not(:has(.dive)) .top { position: absolute; }
+body:not(:has(.dive)) { --ink: var(--foam); --soft: var(--dim); --go: var(--lamp); --gotext: #17120a; --veil: 0, 6, 14; }
 body:has(.guide) .top { --ink: var(--navy); }
 
 /* ---------- field guide: the page itself goes from the surface to the trench */
@@ -210,7 +211,7 @@ body:has(.guide) .top { --ink: var(--navy); }
 .specimen canvas { width: 100%; height: 100%; opacity: 0; transition: opacity 0.7s; } .specimen[data-ready] canvas { opacity: 1; }
 .specimen .how { position: absolute; right: var(--side); bottom: 1.3rem; }
 .entry .view header { position: absolute; left: 0; bottom: 0; padding: 6rem var(--side) 1.2rem; pointer-events: none; max-width: 80%; } .entry .view h1 { font-size: clamp(2.6rem, 8vw, 7.5rem); } .entry .view header p { margin-top: 0.5rem; font-size: 1.15rem; }
-html:has(.entry[data-tone="shallow"]) .top { --ink: var(--navy); }
+body:has(.entry[data-tone="shallow"]) .top { --ink: var(--navy); }
 .sheet { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 3rem clamp(2.5rem, 7vw, 7rem); padding: clamp(2.2rem, 5vw, 4.5rem) var(--side); }
 .lead { font: 640 clamp(1.5rem, 2.9vw, 2.5rem)/1.16 var(--display), sans-serif; font-stretch: 88%; text-wrap: balance; }
 .facts ul { list-style: none; margin: 1.8rem 0 2.6rem; padding: 0; display: grid; gap: 1.2rem; max-width: 40rem; } .facts small { display: block; margin-top: 0.15rem; font-size: 0.95rem; color: var(--dim); }

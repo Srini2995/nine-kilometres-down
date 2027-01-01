@@ -50,6 +50,7 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * w;
 }`;
 const BODY_F = (glowing: string) => /* glsl */ `
+uniform mat4 modelMatrix;
 in vec3 vP, vN, vSkin, vMore, vQ; flat in float vPart;
 uniform float uSoft, uShow;
 ${glowing}
@@ -70,11 +71,13 @@ void main() {
   #else
     vec3 skin = vSkin;
     #ifdef ROUGH
-      // Stone is rough at every size, so the grain is added here instead of in the model.
-      vec2 g = vec2(vQ.x + vQ.z * 0.7, vQ.y + vQ.z * 0.5); float h = fbm(g * 3.1), hx = fbm((g + vec2(0.02, 0.0)) * 3.1), hy = fbm((g + vec2(0.0, 0.02)) * 3.1), fine = noise(g * 34.0);
-      N = normalize(N - ROUGH * vec3(hx - h, hy - h, 0.0) * 9.0 + ROUGH * 0.20 * vec3(fine - 0.5, noise(g * 34.0 + 9.0) - 0.5, 0.0)); skin *= 0.62 + 0.62 * h + 0.18 * (fine - 0.5);
+      // Stone is rough at every size, so the grain is added here instead of in the model. It is worked out in three dimensions, so it never stretches.
+      vec4 g = stone(vQ * 2.6); vec3 lean = mat3(modelMatrix) * g.yzw / length(modelMatrix[0].xyz); N = normalize(N - ROUGH * 0.62 * (lean - dot(lean, N) * N)); skin *= 0.45 + 1.15 * g.x;
+    #else
+      if (vMore.z < 0.93 && vPart < 1.5 || vPart > 3.5) { vec4 a = slope(vQ * 21.0), b = slope(vQ * 5.3 + 7.0); vec3 lean = mat3(modelMatrix) * (a.yzw * 0.045 + b.yzw * 0.030) / length(modelMatrix[0].xyz); N = normalize(N - (lean - dot(lean, N) * N)); skin *= 0.74 + 0.22 * a.x + 0.30 * b.x; }
     #endif
     vec3 c = lit(vP, N, V, skin, vMore.x, vMore.y * uSoft, vMore.z) + glowing(vQ, N, V, vPart);
+    if (vMore.z > 0.93 && vPart != 2.0) { float f = max(dot(N, V), 0.0); c += lampColour(length(uLamp - vP)) * (smoothstep(0.955, 0.975, dot(N, normalize(V + vec3(-0.45, 0.75, 0.0)))) * 0.55 + 0.05 * pow(1.0 - f, 3.0)); } // the lamp, seen in a wet eye
     o = vec4(through(c, vP), 1.0);
   #endif
 }`;

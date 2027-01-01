@@ -25,7 +25,7 @@ You are under a boat with a lamp and a foam cup. You sink from the surface to 9,
 
 ## How it works
 
-**The animals** come from two places. Solid bodies (the anglerfish, the barreleye, the snailfish, the rocks) are signed distance fields in Python, in [`sculpt/`](sculpt). They are turned into meshes of 7,000 to 25,000 triangles and packed into 16 bytes a point. All eleven files together are 1.8 MB, and each is loaded shortly before it is needed. Soft bodies (jellies, tentacles, kelp, worms, the squid's arms) have no model at all. They are formulas in vertex shaders, worked out again for every frame.
+**The animals** come from two places. Solid bodies (the anglerfish, the barreleye, the snailfish, the boulders) are signed distance fields in Python, in [`sculpt/`](sculpt). They are turned into meshes of 7,000 to 25,000 triangles and packed into 16 bytes a point. All ten files together are 1.6 MB, and each is loaded shortly before it is needed. Soft bodies (jellies, tentacles, kelp, worms, the squid's arms) have no model at all. They are formulas in vertex shaders, worked out again for every frame.
 
 **The light** follows a few rules in [`engine/water.ts`](engine/water.ts) that everything shares: the sea takes red first, then green, then blue, and below about 200 metres your lamp is the main light.
 

@@ -1,6 +1,6 @@
 import { Group, Points, Vector3, Vector4 } from "three";
 import { Creature, load, SWIM } from "./model";
-import { ease, follow, grid, mix, NOPUSH, surface, threads, tubes } from "./parts";
+import { ease, fibres, follow, grid, mix, NOPUSH, surface, threads, tubes } from "./parts";
 import { glow, over, paint } from "./stage";
 import type { Stop, Tick } from "./types";
 import { sea } from "./water";
@@ -42,7 +42,7 @@ export function barreleye(): Stop {
   group.add(fish); let watched = 0, yaw = -0.42;
   return { id: "barreleye", group, at: [3.3, 0.0], span: 5.2, lamp: 1.15, async load() {
     const [m, e] = await Promise.all([load("barreleye"), load("barreleye-eye")]);
-    for (const z of [1, -1]) { const g = new Group(); g.position.set(0.50, 0.14, 0.150 * z); g.add(new Creature(e, { soft: 1, glowing: `vec3 glowing(vec3 q, vec3 n, vec3 v, float part) { if (part < 2.5) return vec3(0.0); float f = max(dot(n, v), 0.0), ring = smoothstep(0.50, 0.72, f); return vec3(0.010, 0.25, 0.060) * uLampOn * (0.10 + 1.5 * ring * pow(f, 3.0)) + vec3(0.10, 0.55, 0.16) * uLampOn * 0.45 * exp(-pow((f - 0.62) * 11.0, 2.0)); }` })); eyes.push(g); fish.add(g); }
+    for (const z of [1, -1]) { const g = new Group(); g.position.set(0.50, 0.14, 0.150 * z); g.add(new Creature(e, { soft: 1, glowing: `vec3 glowing(vec3 q, vec3 n, vec3 v, float part) { if (part < 2.5) return vec3(0.0); float f = max(dot(n, v), 0.0), deep = pow(f, 2.2); vec3 c = mix(vec3(0.0005, 0.020, 0.006), vec3(0.020, 0.34, 0.075), deep); c = mix(c, vec3(0.001, 0.035, 0.012), smoothstep(0.86, 0.95, f) * 0.72); c += vec3(0.05, 0.36, 0.10) * exp(-sq((f - 0.80) * 13.0)) * 0.55; return c * uLampOn * 1.5; }` })); eyes.push(g); fish.add(g); }
     fish.add(new Creature(m, { deform: SWIM, uniforms: { uSwim: swim }, rays: 13 }));
   }, step(t) {
     fish.scale.setScalar(1.72); swim.value.z = t.time * 1.5;
@@ -87,36 +87,44 @@ export function squid(): Stop {
 /** An alarm jelly, and what answers the alarm. */
 export function alarm(): Stop {
   const group = new Group(), jelly = new Group(), { group: squid, open, load: wake } = makeSquid(), flash = { value: -99 }; group.add(jelly, squid);
-  const BEAT = `float beat(float t) { t = fract(t); return smoothstep(0.0, 0.22, t) * smoothstep(1.0, 0.26, t); }`;
+  const LOBES = 22, BEAT = `float beat(float t) { t = fract(t); return smoothstep(0.0, 0.22, t) * smoothstep(1.0, 0.26, t); }`;
+  // From the middle out: a flat dome, a deep groove, a ring of thick blocks, and a thin scalloped skirt.
   const CROWN = /* glsl */ `${BEAT} vec3 crown(float u, float a) {
-      float c = beat(uTime * 0.36 - 0.10 * u), lap = 0.5 + 0.5 * cos(a * 22.0), r, y;
-      if (u < 0.45) { float k = u / 0.45; r = 0.56 * sin(k * 1.5708); y = 0.40 * cos(k * 1.5708) + 0.10; }
-      else if (u < 0.56) { float k = (u - 0.45) / 0.11; r = mix(0.56, 0.62, k); y = 0.10 - 0.09 * sin(k * 3.14159); }
-      else { float k = (u - 0.56) / 0.44; r = 0.62 + k * 0.42 * (0.86 + 0.14 * lap) ; y = 0.10 - 0.05 * k - 0.34 * k * k + 0.05 * lap * (1.0 - k) * k * 4.0; }
-      r *= 1.0 - 0.20 * c * u * u; y -= 0.16 * c * u * u; return vec3(cos(a) * r, y, sin(a) * r); }`;
+      float c = beat(uTime * 0.36 - 0.10 * u), block = pow(0.5 + 0.5 * cos(a * ${LOBES}.0), 0.55), flap = pow(abs(cos(a * ${LOBES / 2}.0)), 0.45), r, y;
+      if (u < 0.40) { float k = u / 0.40; r = 0.60 * sin(k * 1.5708); y = 0.30 * cos(k * 1.5708) + 0.10 + 0.010 * cos(a * ${LOBES}.0) * k * k; }
+      else if (u < 0.48) { float k = (u - 0.40) / 0.08; r = mix(0.60, 0.655, k); y = 0.10 - 0.105 * sin(k * 3.14159) + 0.02 * k; }
+      else if (u < 0.76) { float k = (u - 0.48) / 0.28; r = mix(0.655, 0.93, k); y = 0.12 - 0.17 * k * k + 0.085 * block * pow(sin(3.14159 * clamp(k, 0.0, 1.0)), 0.6) - 0.03 * (1.0 - block) * sin(3.14159 * k); }
+      else { float k = (u - 0.76) / 0.24; r = 0.93 + k * (0.10 + 0.20 * flap); y = -0.05 - k * (0.10 + 0.20 * flap) - 0.10 * k * k + 0.022 * block * (1.0 - k); }
+      r *= 1.0 - 0.17 * c * u * u; y -= 0.15 * c * u * u; return vec3(cos(a) * r, y, sin(a) * r); }`;
   const LIVE = /* glsl */ `uniform float uFlash;
-    // A wheel of blue light that chases itself around the rim.
-    float wheel(float a) { float age = uTime - uFlash; if (age < 0.0) return 0.0; float h = a / 6.28318531, w = 0.0; for (int i = 0; i < 3; i++) { float d = fract(h - age * 0.85 + float(i) / 3.0); w += exp(-d * 5.0) * smoothstep(0.0, 0.09, d) * 1.25; } return w * exp(-max(age - 4.5, 0.0) * 0.9) * smoothstep(0.0, 0.15, age); }`;
-  const top = surface(grid(72, 176), `${CROWN} ${NOPUSH} vec3 shape(vec2 q, float id) { return crown(clamp(q.x, 0.0, 1.0), q.y * 6.28318531); }`, /* glsl */ `${LIVE}
+    // Blue light that runs round the rim: three heads, each with a tail. Any one spot lights up about twice a second, never faster.
+    float wheel(float a) { float age = uTime - uFlash; if (age < 0.0) return 0.0; float h = a / 6.28318531, w = 0.0; for (int i = 0; i < 3; i++) { float d = fract(h - age * 0.70 + float(i) / 3.0); w += exp(-d * 9.0) * smoothstep(0.0, 0.05, d) * 1.5; } return w * exp(-max(age - 5.0, 0.0) * 0.8) * smoothstep(0.0, 0.2, age); }
+    float perBlock(float a) { return floor(a * ${LOBES}.0 / 6.28318531 + 0.5) * 6.28318531 / ${LOBES}.0; }`;
+  const top = surface(grid(96, 264), `${CROWN} ${NOPUSH} vec3 shape(vec2 q, float id) { return crown(clamp(q.x, 0.0, 1.0), q.y * 6.28318531); }`, /* glsl */ `${LIVE}
     void main() {
-      vec3 V = normalize(uCam - vP), N = normalize(vN); if (dot(N, V) < 0.0) N = -N; float u = vU.x, a = vU.y * 6.28318531, rim = pow(1.0 - abs(dot(N, V)), 2.0);
-      float grooves = pow(abs(cos(a * 11.0)), 8.0) * smoothstep(0.56, 0.7, u); vec3 k = mix(vec3(0.42, 0.020, 0.022), vec3(0.80, 0.14, 0.09), smoothstep(0.5, 1.0, u) * 0.7 + 0.25 * noise(vec2(a * 7.0, u * 9.0))); k = mix(k, vec3(0.26, 0.008, 0.016), smoothstep(0.42, 0.50, u) * smoothstep(0.60, 0.54, u)); k *= 1.0 - 0.45 * grooves;
-      float a0 = mix(0.93, 0.58, smoothstep(0.56, 1.0, u)) + rim * 0.2; vec3 c = lit(vP, N, V, k, 0.95, 0.7, 0.75) + k * lampColour(length(uLamp - vP)) * rim * 0.4;
-      float w = wheel(a); vec3 blue = vec3(0.035, 0.34, 1.0) * w * (smoothstep(0.52, 0.66, u) * smoothstep(1.02, 0.9, u) * 5.0 + 0.5 * smoothstep(0.1, 0.5, u)) * (0.55 + 0.45 * pow(abs(cos(a * 11.0)), 2.0));
-      o = vec4(through(c * (1.0 - 0.75 * clamp(w, 0.0, 1.0) * smoothstep(0.5, 0.62, u)), vP) * a0 + blue, a0);
-    }`, { uFlash: flash }, { ...over });
-  top.renderOrder = 4;
-  const arms = threads(23, 48, `${CROWN} vec3 curve(float s, float id) { float a = (id + 0.5) / 22.0 * 6.28318531, one = step(21.5, id); if (one > 0.5) a = 0.4; float l = mix(1.5 + 0.7 * hash1(id), 5.4, one); vec3 e = crown(0.72, a), d = vec3(cos(a), 0.0, sin(a)); float lag = beat(uTime * 0.36 - 0.07 - s * 0.5); return e + d * (s * l * 0.62 * (1.0 - 0.45 * s)) + vec3(0.0, l * (0.28 * s - 0.72 * s * s) - lag * 0.2 * s, 0.0) + 0.20 * s * vec3(sin(s * 5.0 - uTime * 0.8 + id), 0.0, cos(s * 4.3 - uTime * 0.7 + id * 1.9)); } float thick(float s, float id) { return 0.026 * (1.0 - 0.75 * s); }`,
-    `${LIVE} void main() { vec3 V = normalize(uCam - vP); vec3 k = vec3(0.62, 0.085, 0.07); vec3 c = lit(vP, normalize(vN), V, k, 1.0, 0.8, 0.6); float a = 0.85 * vK; o = vec4(through(c, vP) * a + vec3(0.03, 0.32, 1.0) * wheel((vU.z + 0.5) / 22.0 * 6.28318531) * exp(-vU.y * 4.5) * 2.2, a); }`, { uFlash: flash });
-  jelly.add(arms, top);
+      vec3 V = normalize(uCam - vP), N = normalize(vN); if (dot(N, V) < 0.0) N = -N; float u = vU.x, a = vU.y * 6.28318531, block = 0.5 + 0.5 * cos(a * ${LOBES}.0), rim = pow(1.0 - abs(dot(N, V)), 2.5);
+      float fine = noise(vec2(a * 60.0, u * 7.0)), skirt = smoothstep(0.74, 0.80, u), ring = smoothstep(0.47, 0.52, u) * (1.0 - skirt), groove = smoothstep(0.36, 0.42, u) * smoothstep(0.51, 0.46, u);
+      vec3 k = mix(vec3(0.30, 0.008, 0.014), vec3(0.42, 0.018, 0.020), smoothstep(0.35, 0.0, u)) * (0.80 + 0.35 * fine);
+      k = mix(k, mix(vec3(0.17, 0.005, 0.010), vec3(0.62, 0.050, 0.035), block) * (0.85 + 0.3 * fine), ring); k = mix(k, mix(vec3(0.40, 0.030, 0.025), vec3(0.78, 0.17, 0.10), smoothstep(0.80, 1.0, u)) * (0.75 + 0.45 * fine), skirt); k *= 1.0 - 0.88 * groove;
+      float ao = mix(1.0, 0.45, ring * (1.0 - block)) * (1.0 - 0.6 * groove); if (!gl_FrontFacing) { k *= 0.42; ao *= 0.6; }
+      vec3 c = lit(vP, N, V, k, ao, mix(0.25, 0.85, skirt), 0.72) + k * lampColour(length(uLamp - vP)) * rim * 0.35;
+      // The light sits where each block meets the skirt, and leaks a little way into the flesh around it.
+      float w = wheel(perBlock(a)), soft = wheel(a), lamp = exp(-sq((u - 0.775) / 0.020)) * pow(block, 5.0), seam = exp(-sq((u - 0.775) / 0.007)), vein = exp(-sq((u - 0.445) / 0.014));
+      vec3 blue = vec3(0.010, 0.17, 1.0); c += blue * (w * lamp * 9.0 + soft * seam * 2.2 + soft * vein * 0.55) + (k * vec3(0.2, 0.5, 1.0) * 0.5 + vec3(0.001, 0.016, 0.085)) * soft * smoothstep(0.50, 0.76, u) * smoothstep(1.06, 0.80, u) * 2.2;
+      o = vec4(through(c, vP), 1.0);
+    }`, { uFlash: flash }, { defines: { DIM: 1 } });
+  const arms = fibres(grid(1, 56, LOBES + 1), `${CROWN} vec3 curve(float s, float id) { float a = (id + 0.5) / ${LOBES}.0 * 6.28318531, one = step(${LOBES - 0.5}, id); if (one > 0.5) a = 0.4284; float l = mix(1.35 + 0.9 * hash1(id), 5.4, one); vec3 e = crown(0.765, a), d = vec3(cos(a), 0.0, sin(a)), side = vec3(-d.z, 0.0, d.x); float lag = beat(uTime * 0.36 - 0.07 - s * 0.5), turn = (hash1(id * 3.7) - 0.5) * 1.5;
+      return e + d * (s * l * 0.60 * (1.0 - 0.50 * s)) + vec3(0.0, l * (0.24 * s - 0.74 * s * s) - lag * 0.2 * s, 0.0) + side * l * turn * s * s * 0.30 + s * 0.17 * vec3(sin(s * 6.0 - uTime * 0.8 + id), 0.5 * sin(s * 8.0 - uTime + id * 2.0), cos(s * 5.3 - uTime * 0.7 + id * 1.9)); } float thick(float s, float id) { return mix(0.024, 0.034, step(${LOBES - 0.5}, id)) * (1.0 - 0.72 * s); }`,
+    `${LIVE} void main() { vec3 V = normalize(uCam - vP), N = normalize(vN); float s = vU.y; vec3 k = mix(vec3(0.44, 0.030, 0.028), vec3(0.80, 0.20, 0.13), s) * (0.85 + 0.25 * sin(s * 190.0)); vec3 c = lit(vP, N, V, k, 1.0, 0.7, 0.6); float a = vK * smoothstep(1.0, 0.86, s); o = vec4(through(c, vP) * a + vec3(0.010, 0.17, 1.0) * wheel((vU.z + 0.5) / ${LOBES}.0 * 6.28318531) * exp(-s * 9.0) * 2.0, a); }`, { uFlash: flash }, { ...over, defines: { DIM: 1 } });
+  jelly.add(top, arms);
 
   let called = -99; const from = new Vector3(8.5, -5.2, -17), here = new Vector3(2.1, -1.35, -1.9), place = new Vector3();
   const call = (t: Tick) => { flash.value = t.time; t.sound?.alarm(); if (t.time - called > 13) called = t.time + 0.8; t.met(); };
   const stop: Stop = { id: "alarm", group, at: [2.7, 0.7], span: 5.6, lamp: 0.75, load: wake, step(t) {
-    jelly.position.set(Math.sin(t.time * 0.19) * 0.2, 0.25 + Math.sin(t.time * 0.27) * 0.2, 0); jelly.rotation.set(0.62 + Math.sin(t.time * 0.15) * 0.10, t.time * 0.07, 0.26 + Math.sin(t.time * 0.12) * 0.12); jelly.scale.setScalar(1.25);
-    const age = t.time - flash.value, blaze = age > 0 ? ease(0, 0.15, age) * Math.exp(-Math.max(age - 4.5, 0) * 0.9) : 0;
-    stop.lamp = mix(0.75, t.time - called < 8 && t.time > called ? 0.42 : 0.14, blaze);
-    if (t.near > 0.3 && blaze > 0.01) { jelly.getWorldPosition(place); sea.uSpark.value.set(place.x + Math.cos(-t.time * 5.3) * 0.7, place.y + 0.2, place.z + Math.sin(-t.time * 5.3) * 0.7, 7 * blaze * t.near); sea.uSparkHue.value.setRGB(0.05, 0.36, 1); }
+    jelly.position.set(Math.sin(t.time * 0.19) * 0.2, 0.25 + Math.sin(t.time * 0.27) * 0.2, 0); jelly.rotation.set(0.50 + Math.sin(t.time * 0.15) * 0.10, t.time * 0.07, 0.26 + Math.sin(t.time * 0.12) * 0.12); jelly.scale.setScalar(1.25);
+    const age = t.time - flash.value, blaze = age > 0 ? ease(0, 0.15, age) * Math.exp(-Math.max(age - 5, 0) * 0.8) : 0;
+    stop.lamp = mix(0.75, t.time - called < 8 && t.time > called ? 0.46 : 0.30, blaze);
+    if (t.near > 0.3 && blaze > 0.01) { jelly.getWorldPosition(place); sea.uSpark.value.set(place.x + Math.cos(t.time * 4.4) * 0.5, place.y - 0.3, place.z + 0.4, 6 * blaze * t.near); sea.uSparkHue.value.setRGB(0.05, 0.36, 1); }
     // It comes out of the dark, arms first, has a look, and is gone in one jet.
     const k = t.time - called, on = k > 0 && k < 11.5; squid.visible = on;
     if (on) {

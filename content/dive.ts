@@ -42,7 +42,7 @@ export const SCENES: Scene[] = [
     text: "You have a lamp now. You need it: sea water takes red light first, and this rock looks as grey as everything else. Something is growing on it, 268 metres down.",
     ask: "Move your lamp over the rock.", askTouch: "Drag your lamp over the rock.",
     answer: "Crimson. It's an alga that lives on the last scraps of sunlight. When it was found in 1984, nothing that lives on the sun had ever been seen so deep.",
-    alt: "A rock ledge in deep blue water. Where a lamp shines on it, it is covered in crimson crust.",
+    alt: "A wall of rock in deep blue water. Where a lamp shines on it, it is covered in crimson crust.",
   },
   {
     id: "comb", title: "It makes the rainbow, you bring the light", button: "Circle the jelly",

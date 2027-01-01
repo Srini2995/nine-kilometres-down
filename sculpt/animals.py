@@ -257,21 +257,7 @@ def sardine():
 
 
 def rocks():
-    """The last ledge where anything grows by sunlight, a black smoker, and a boulder to scatter."""
-    m = Model("ledge")
-    def wall(p):
-        d = body(p, np.array([-4.2, -2.5, 0, 2.5, 4.2]), [-0.5, -0.2, 0, -0.3, -0.7], [0.5, 1.15, 1.45, 1.2, 0.4], [0.6, 1.3, 1.6, 1.3, 0.5], 2.6)
-        for i, (x, y, z, r) in enumerate([(-2.6, 0.7, 0.8, 0.7), (-1.0, 1.0, 1.0, 0.85), (0.9, 0.9, 1.15, 0.8), (2.4, 0.4, 0.9, 0.75), (0.1, -0.6, 1.5, 0.8), (-1.9, -0.7, 1.2, 0.7), (1.9, -0.8, 1.2, 0.7)]):
-            d = melt(d, ball(p, (x, y, z), (r, r * 0.7, r * 0.8)), 0.3)
-        return d - 0.42 * (noise(p, 0.9, 5, True) - 0.5) - 0.05 * noise(p, 7, 3)
-    def crust(p, n):
-        rock = mix(V(0.07, 0.065, 0.06), V(0.20, 0.18, 0.16), noise(p, 4)[:, None])
-        patch = smooth(0.46, 0.56, noise(p + V(5, 1, 3), 1.5, 5)) * smooth(-0.5, 0.2, n[:, 1] + 0.7 * n[:, 2])
-        edge = smooth(0.42, 0.50, noise(p + V(5, 1, 3), 1.5, 5)) - smooth(0.50, 0.58, noise(p + V(5, 1, 3), 1.5, 5))
-        alga = mix(V(0.55, 0.035, 0.085), V(0.86, 0.20, 0.26), noise(p, 6, 3)[:, None]) + np.clip(edge, 0, 1)[:, None] * V(0.3, 0.16, 0.18)
-        return mix(rock, alga, patch[:, None])
-    m.clay(wall, (-4.8, -2.4, -2.2), (4.8, 2.6, 2.9), 190, 24000, crust, gloss=0.25, soft=0.05)
-    m.save()
+    """A black smoker, and a boulder to scatter."""
     c = Model("smoker")
     def chimney(p):
         q = p.copy()
@@ -292,7 +278,7 @@ def rocks():
     c.clay(chimney, (-2.6, -3.0, -2.6), (2.6, 2.7, 2.6), 170, 20000, mineral, gloss=0.3, soft=0.03)
     c.save()
     b = Model("boulder")
-    b.clay(lambda p: ball(p, (0, 0, 0), (0.9, 0.62, 0.8)) - 0.34 * (noise(p, 1.5, 4, True) - 0.5), (-1.2, -1, -1.2), (1.2, 1, 1.2), 60, 1500, lambda p, n: mix(V(0.10, 0.095, 0.09), V(0.24, 0.22, 0.20), noise(p, 4)[:, None]), gloss=0.2, soft=0.03)
+    b.clay(lambda p: ball(p, (0, 0, 0), (0.9, 0.62, 0.8)) - 0.34 * (noise(p, 1.5, 4, True) - 0.5) - 0.05 * (noise(p, 5, 3) - 0.5), (-1.2, -1, -1.2), (1.2, 1, 1.2), 110, 7000, lambda p, n: mix(V(0.10, 0.095, 0.09), V(0.24, 0.22, 0.20), noise(p, 4)[:, None]), gloss=0.2, soft=0.03)
     b.save()
 
 

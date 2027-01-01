@@ -28,6 +28,20 @@ export function repeat(g: BufferGeometry, attributes: Record<string, [Float32Arr
   return q;
 }
 
+/** Gentle hills: the same smooth noise every time for the same source of randomness. */
+export function relief(r: () => number) {
+  const table = Array.from({ length: 4096 }, () => r()), cell = (x: number, y: number) => table[((x & 63) * 64 + (y & 63)) & 4095]!, soft = (t: number) => t * t * (3 - 2 * t);
+  return (x: number, y: number) => { const i = Math.floor(x), j = Math.floor(y), a = soft(x - i), b = soft(y - j); return mix(mix(cell(i, j), cell(i + 1, j), a), mix(cell(i, j + 1), cell(i + 1, j + 1), a), b); };
+}
+/** A sea floor. `height` is worked out here once, so that everything else can stand on it. */
+export function seabed(height: (x: number, z: number) => number, wide: number, near: number, far: number, nu: number, nv: number, look: string) {
+  const g = grid(nu, nv), p = g.getAttribute("position") as BufferAttribute, N = new Float32Array(p.count * 3), e = 0.05;
+  for (let i = 0; i < p.count; i++) { const x = (p.getX(i) - 0.5) * wide, z = near - p.getY(i) ** 1.35 * (near - far), y = height(x, z), a = height(x + e, z) - y, b = height(x, z + e) - y, l = Math.hypot(a, e, b); p.setXYZ(i, x, y, z); N.set([-a / l, e / l, -b / l], i * 3); }
+  g.setAttribute("normal", new BufferAttribute(N, 3));
+  const m = new Mesh(g, paint(`in vec3 position, normal; out vec3 vP, vN, vQ; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz; vQ = position; vN = mat3(modelMatrix) * normal; gl_Position = projectionMatrix * viewMatrix * w; }`, `in vec3 vP, vN, vQ; ${look}`, {}, { side: DoubleSide }));
+  m.frustumCulled = false; return m;
+}
+
 /** Any surface given as shape(u, v, id), with its normal worked out from its neighbours. */
 export function surface(g: BufferGeometry, shape: string, look: string, uniforms: Record<string, IUniform> = {}, more: ShaderMaterialParameters = {}, extra = "") {
   const m = new Mesh(g, paint(/* glsl */ `in vec3 position; out vec3 vP, vN, vU; out float vK; ${extra}

@@ -48,6 +48,7 @@ canvas, img, picture { display: block; }
 
 [data-mode="live"] .gauge { display: block; position: fixed; z-index: 4; right: calc(18.6vh + 0.8rem); bottom: 2.6rem; text-align: right; color: var(--ink); transition: color 0.5s, opacity 0.5s; pointer-events: none; font-size: 0.98rem; line-height: 1.25; font-variant-numeric: tabular-nums; }
 .gauge { --halo: rgba(var(--veil), 0.9); text-shadow: 0 0 2px var(--halo), 0 0 5px var(--halo), 0 0 9px var(--halo), 0 0 16px var(--halo), 0 0 26px var(--halo), 0 0 40px var(--halo); }
+[data-tone="shallow"] .gauge { --halo: rgba(180, 237, 247, 1); } /* golden kelp drifts behind the numbers, so the glow behind them is lighter than the water */
 .gauge .metres { font-family: var(--display), sans-serif; font-size: clamp(2.1rem, 3.4vw, 3.3rem); line-height: 1; }
 .gauge .metres span { font-variation-settings: "wdth" 150, "wght" 340; }
 

@@ -21,7 +21,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return meta(`/guide/${a.slug}`, `${a.name} (${a.latin})`, `${a.line} ${a.facts[0]!.say}`);
 }
 /** These fill the whole view, so there is no other side to see. */
-const FLAT = new Set(["giant-kelp", "trench-tubeworm", "giant-tubeworm", "pacific-sardine", "sperm-whale"]);
+const FLAT = new Set(["coralline-alga", "giant-kelp", "trench-tubeworm", "giant-tubeworm", "pacific-sardine", "sperm-whale"]);
 
 export default async function Page({ params }: Props) {
   const a = animal((await params).slug); if (!a) notFound();

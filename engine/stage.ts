@@ -2,18 +2,20 @@ import {
   AddEquation, BufferAttribute, BufferGeometry, CustomBlending, GLSL3, HalfFloatType, LinearFilter, Mesh, OneFactor, OneMinusSrcAlphaFactor, OrthographicCamera,
   PerspectiveCamera, RawShaderMaterial, RGBAFormat, Scene, Vector2, WebGLRenderer, WebGLRenderTarget, type IUniform, type ShaderMaterialParameters, type Object3D, type Texture,
 } from "three";
-import { sea, WATER } from "./water";
+import { SAFE, sea, WATER } from "./water";
 
 const FULL = `in vec3 position; void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }`;
-const DOWN = /* glsl */ `precision highp float; out vec4 o; uniform sampler2D uTex; uniform vec2 uTexel; uniform float uFirst;
-vec3 tap(vec2 p) { vec3 c = texture(uTex, p).rgb; return uFirst > 0.5 ? c / (1.0 + max(c.r, max(c.g, c.b)) * 0.06) : c; }
+/** Turns anything that is not a number into black, by looking at its bits: graphics cards are allowed to skip ordinary tests for it. */
+const CLEAN = /* glsl */ `float sane(float x) { return (floatBitsToUint(x) & 0x7f800000u) == 0x7f800000u ? 0.0 : clamp(x, 0.0, 6.0e4); } vec3 clean(vec3 c) { return vec3(sane(c.r), sane(c.g), sane(c.b)); }`;
+const DOWN = /* glsl */ `precision highp float; out vec4 o; uniform sampler2D uTex; uniform vec2 uTexel; uniform float uFirst; ${CLEAN}
+vec3 tap(vec2 p) { vec3 c = clean(texture(uTex, p).rgb); return uFirst > 0.5 ? c / (1.0 + max(c.r, max(c.g, c.b)) * 0.06) : c; }
 void main() { vec2 p = gl_FragCoord.xy * uTexel, h = uTexel * 0.5; o = vec4(tap(p) * 0.25 + (tap(p + h) + tap(p - h) + tap(p + vec2(h.x, -h.y)) + tap(p + vec2(-h.x, h.y))) * 0.1875, 1.0); }`;
 const UP = /* glsl */ `precision highp float; out vec4 o; uniform sampler2D uTex, uAdd; uniform vec2 uTexel, uSrc; uniform float uMix;
 void main() { vec2 p = gl_FragCoord.xy * uTexel, d = uSrc; vec3 c = texture(uTex, p).rgb * 4.0;
 c += (texture(uTex, p + vec2(d.x, 0)).rgb + texture(uTex, p - vec2(d.x, 0)).rgb + texture(uTex, p + vec2(0, d.y)).rgb + texture(uTex, p - vec2(0, d.y)).rgb) * 2.0;
 c += texture(uTex, p + d).rgb + texture(uTex, p - d).rgb + texture(uTex, p + vec2(d.x, -d.y)).rgb + texture(uTex, p + vec2(-d.x, d.y)).rgb;
 o = vec4(mix(texture(uAdd, p).rgb, c / 16.0, uMix), 1.0); }`;
-const FINAL = /* glsl */ `precision highp float; out vec4 o; uniform sampler2D uTex, uBloom; uniform vec2 uRes; uniform float uGlow, uGrain, uSeed, uDark;
+const FINAL = /* glsl */ `precision highp float; out vec4 o; uniform sampler2D uTex, uBloom; uniform vec2 uRes; uniform float uGlow, uGrain, uSeed, uDark; ${CLEAN}
 vec3 agx(vec3 c) {
   const mat3 i = mat3(0.842479062253094, 0.0423282422610123, 0.0423756549057051, 0.0784335999999992, 0.878468636469772, 0.0784336, 0.0792237451477643, 0.0791661274605434, 0.879142973793104);
   const mat3 u = mat3(1.19687900512017, -0.0528968517574562, -0.0529716355144438, -0.0980208811401368, 1.15190312990417, -0.0980434501171241, -0.0990297440797205, -0.0989611768448433, 1.15107367264116);
@@ -25,7 +27,7 @@ vec3 agx(vec3 c) {
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 void main() {
   vec2 p = gl_FragCoord.xy / uRes, q = p - 0.5;
-  vec3 c = mix(texture(uTex, p).rgb, texture(uBloom, p).rgb, uGlow);
+  vec3 c = mix(clean(texture(uTex, p).rgb), clean(texture(uBloom, p).rgb), uGlow);
   c *= 1.0 - uDark * smoothstep(0.35, 0.95, length(q * vec2(1.05, 0.95)));
   c = agx(c); c += (hash(gl_FragCoord.xy + uSeed) - 0.5) * uGrain;
   o = vec4(c, 1.0);
@@ -37,9 +39,16 @@ uniform mat4 modelMatrix, viewMatrix, projectionMatrix;
 export const over = { transparent: true, depthWrite: false, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor } as const;
 export const glow = { transparent: true, depthWrite: false, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneFactor } as const;
 
+/**
+ * pow() of a number just below zero, and normalize() of nothing, have no answer. What comes out differs from one graphics card to
+ * the next: some give zero, others give "not a number", and the glow smears that over half the screen. So no shader here calls them
+ * directly. Each is swapped for a version in water.ts that always has an answer.
+ */
+export const safe = (glsl: string) => glsl.replace(/\bpow\s*\(/g, "pw(").replace(/\bnormalize\s*\(/g, "unit(");
+
 /** A material that knows about the water. Write `void main()` for both halves; the shared code comes first. */
 export function paint(vertexShader: string, fragmentShader: string, uniforms: Record<string, IUniform> = {}, more: ShaderMaterialParameters = {}) {
-  return new RawShaderMaterial({ glslVersion: GLSL3, vertexShader: WATER + VERT + vertexShader, fragmentShader: `${WATER}\nout vec4 o;\n${fragmentShader}`, uniforms: { ...sea, ...uniforms }, ...more });
+  return new RawShaderMaterial({ glslVersion: GLSL3, vertexShader: SAFE + safe(WATER + VERT + vertexShader), fragmentShader: `${SAFE}${safe(`${WATER}\nout vec4 o;\n${fragmentShader}`)}`, uniforms: { ...sea, ...uniforms }, ...more });
 }
 
 /** Full-screen triangle. */

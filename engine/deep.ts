@@ -1,7 +1,7 @@
-import { BufferAttribute, DoubleSide, Group, InstancedBufferAttribute, Mesh, Vector3 } from "three";
+import { DoubleSide, Group, InstancedBufferAttribute, Mesh, Vector3 } from "three";
 import { Creature, load, SWIM } from "./model";
-import { ease, fibres, follow, grid, mix, NOPUSH, random, repeat, surface, threads, tubes } from "./parts";
-import { over, paint } from "./stage";
+import { ease, fibres, follow, grid, mix, NOPUSH, random, relief, repeat, seabed, surface, threads, tubes } from "./parts";
+import { over } from "./stage";
 import type { Puffs } from "./drift";
 import type { Stop, Tick } from "./types";
 import { sea } from "./water";
@@ -53,32 +53,54 @@ const SKIN = `void main() { vec3 V = normalize(uCam - vP), N = normalize(vN); if
 
 /** A black smoker and its giant tubeworms, which pull in the moment something comes close. */
 export function vent(smoke: Puffs, few: boolean): Stop {
-  const group = new Group(), r = random(21), n = few ? 84 : 130, cut = few ? 58 : 92, at = new Float32Array(n * 4), how = new Float32Array(n * 4), open = new Float32Array(n).fill(1), tips: Vector3[] = []; let hid = 0, puff = 0;
-  for (let i = 0; i < n; i++) { const left = i < cut, a = r() * 6.283, d = Math.sqrt(r()), x = left ? -2.7 + Math.cos(a) * d * 2.5 : 2.9 + Math.cos(a) * d * 1.5, z = (left ? 1.1 : 1.0) + Math.sin(a) * d * 1.25, tall = (left ? 1.5 : 1.0) + r() * 1.5 * (1.15 - d); at.set([x, -3.35 + 0.35 * d, z, r() * 6.283], i * 4); how.set([tall, 0.12 + r() * 0.32, r(), 0.085 + r() * 0.045], i * 4); }
-  const BEND = `vec3 trunk(float s) { float a = iAt.w, l = iHow.x; return vec3(iAt.x + cos(a) * iHow.y * s * s * l + 0.05 * s * sin(uTime * 0.6 + iAt.w * 3.0), iAt.y + s * l, iAt.z + sin(a) * iHow.y * s * s * l * 0.6 + 0.15 * s * s); }`;
+  const group = new Group(), r = random(21), n = few ? 84 : 132, at = new Float32Array(n * 4), how = new Float32Array(n * 4), lean = new Float32Array(n * 2), open = new Float32Array(n).fill(1), tips: Vector3[] = []; let hid = 0, puff = 0;
+  // The ground: lava that has cooled, heaped up round the chimney.
+  const hill = relief(r), ground = (x: number, z: number) => -3.35 + 0.95 * Math.exp(-((x - 1) ** 2 * 0.30 + (z + 1.7) ** 2 * 0.42)) + 0.75 * hill(x * 0.34 + 9, z * 0.34 + 9) + 0.30 * hill(x * 1.05, z * 1.05 + 30) + 0.10 * hill(x * 3.1 + 7, z * 3.1) + 0.05 * Math.max(-z - 3, 0) ** 1.1 - 0.04 * Math.max(z - 1.6, 0) ** 2;
+  const floor = seabed(ground, 40, 9, -26, few ? 110 : 190, few ? 70 : 120, /* glsl */ `void main() {
+      vec3 V = normalize(uCam - vP), N = normalize(vN); float d = length(uCam - vP); vec4 g = stone(vQ * vec3(1.5, 1.5, 1.5)); N = normalize(N - 0.75 * smoothstep(34.0, 10.0, d) * (g.yzw - dot(g.yzw, N) * N));
+      vec3 k = mix(vec3(0.035, 0.034, 0.036), vec3(0.20, 0.185, 0.17), smoothstep(0.25, 0.75, g.x)); float rust = smoothstep(0.52, 0.72, fbm(vQ.xz * 0.9 + 3.0)) * smoothstep(7.0, 1.0, length(vQ.xz - vec2(1.0, -1.2))), film = smoothstep(0.56, 0.74, fbm(vQ.xz * 1.2 + 40.0));
+      k = mix(k, vec3(0.42, 0.17, 0.045) * (0.5 + g.x), rust * 0.75); k = mix(k, vec3(0.62, 0.61, 0.56) * (0.5 + g.x), film * 0.45); o = vec4(through(lit(vP, N, V, k, 0.35 + 1.1 * clamp(g.x, 0.0, 0.6), 0.0, 0.25), vP), 1.0); }`);
+  // They grow in bunches that lean outwards, tall ones in the middle.
+  const bunches = [[-4.5, -0.6, 0.72], [-3.2, 0.25, 0.95], [-1.9, -0.55, 0.85], [-0.75, 0.35, 0.72], [-2.7, -1.5, 0.8], [3.0, 0.15, 0.85], [4.2, -0.7, 0.9], [5.5, 0.1, 0.8]] as const;
+  for (let i = 0; i < n; i++) {
+    const c = bunches[i % bunches.length]!, a = r() * 6.283, d = Math.sqrt(r()) * c[2], x = c[0] + Math.cos(a) * d, z = c[1] + Math.sin(a) * d * 0.8, tall = (0.85 + 1.35 * (1 - (d / c[2]) ** 2) + r() * 0.75) * (c[0] > 2 && c[0] < 3.5 ? 0.72 : 1), slant = 0.10 + 0.34 * (d / c[2]) + r() * 0.10, b = a + (r() - 0.5) * 0.9;
+    at.set([x, ground(x, z) - 0.28, z, r() * 6.283], i * 4); how.set([tall + 0.28, r(), r(), 0.066 + r() * 0.036 + 0.012 * tall], i * 4); lean.set([Math.cos(b) * slant, Math.sin(b) * slant * 0.7], i * 2);
+    tips.push(new Vector3(x + Math.cos(b) * slant * tall, at[i * 4 + 1]! + how[i * 4]! + 0.25, z));
+  }
+  const TRUNK = `vec3 trunk(float s) { float l = iHow.x; return iAt.xyz + vec3(iLean.x * s * s * l + 0.045 * sin(s * 5.0 + iAt.w * 3.0) * s + 0.035 * s * s * sin(uTime * 0.6 + iAt.w * 3.0), s * l, iLean.y * s * s * l + 0.045 * cos(s * 4.3 + iAt.w * 5.0) * s); }
+    void frame(float s, out vec3 c, out vec3 t, out vec3 x, out vec3 y) { c = trunk(s); t = normalize(trunk(s + 0.02) - trunk(s - 0.02)); x = normalize(cross(t, vec3(0.05, 0.1, 1.0))); y = cross(t, x); }`;
   const give = (m: Mesh) => { const k = m.material as unknown as { vertexShader: string }; k.vertexShader = k.vertexShader.replace("vK = 0.0;", "vK = iOpen; vH = iHow;"); return m; };
-  const io = new InstancedBufferAttribute(open, 1), make = (nu: number, nv: number) => { const g = repeat(grid(nu, nv), { iAt: [at, 4], iHow: [how, 4] }); g.setAttribute("iOpen", io); return g; }, EXTRA = `in vec4 iAt, iHow; in float iOpen; out vec4 vH;`;
-  const pipes = give(surface(make(14, 10), `${BEND} ${NOPUSH} vec3 shape(vec2 q, float id) { float s = clamp(q.x, 0.0, 1.0), a = q.y * 6.28318; vec3 c = trunk(s); float w = iHow.w * (0.82 + 0.25 * s + 0.05 * sin(s * 60.0)); return c + vec3(cos(a) * w, 0.0, sin(a) * w); }`, `in vec4 vH; ${SKIN} float s = vU.x; vec3 k = mix(vec3(0.40, 0.33, 0.24), vec3(0.88, 0.85, 0.76), smoothstep(0.0, 0.55, s)) * (0.80 + 0.28 * noise(vec2(vU.y * 9.0, s * 30.0 + vH.z * 50.0))); o = vec4(through(lit(vP, N, V, k, mix(0.35, 1.0, s), 0.45, 0.4), vP), 1.0); }`, {}, {}, EXTRA));
-  // The plume: a pale stalk down the middle, and round it thousands of fine red filaments, full of blood.
-  const CROWN = `${BEND} uniform float uHairs; vec3 along(float k) { vec3 c = trunk(1.0), up = normalize(c - trunk(0.94)); return c + up * (k * 0.80 * (0.8 + 0.5 * iHow.z) * iOpen - 0.06 - 0.30 * (1.0 - iOpen)); }`;
-  const cores = give(surface(make(8, 10), `${CROWN} ${NOPUSH} vec3 shape(vec2 q, float id) { float s = clamp(q.x, 0.0, 1.0), a = q.y * 6.28318; float w = iHow.w * (0.66 + 0.20 * s) * (1.0 - smoothstep(0.90, 1.0, s)) * mix(0.9, 1.0, iOpen); return along(s * 0.94) + vec3(cos(a) * w, 0.0, sin(a) * w * 0.55); }`, `in vec4 vH; ${SKIN} vec3 k = mix(vec3(0.55, 0.02, 0.02), vec3(0.95, 0.66, 0.60), smoothstep(0.55, 0.95, vU.x)); o = vec4(through(lit(vP, N, V, k, 0.5 + 0.5 * vU.x, 0.7, 0.4), vP), 1.0); }`, { uHairs: { value: 1 } }, {}, EXTRA));
-  const hairs = few ? 54 : 92, fine = repeat(grid(1, 5, hairs), { iAt: [at, 4], iHow: [how, 4] }); fine.setAttribute("iOpen", io);
-  const plumes = fibres(fine, `${CROWN} vec3 curve(float s, float id) {
-      float k = (id + 0.5) / uHairs, a = id * 2.39996 + iAt.w, open = iOpen; vec3 c = along(0.04 + 0.92 * k), up = normalize(along(1.0) - along(0.0) + vec3(0.0, 1e-4, 0.0)), d = vec3(cos(a), 0.0, sin(a) * 0.8);
-      float l = (0.17 + 0.20 * sin(3.14159 * (0.18 + 0.70 * k))) * mix(0.35, 1.0, open) * (0.85 + 0.3 * hash1(id + iAt.w)); float sway = sin(uTime * 1.2 + iAt.w * 5.0 + k * 3.0) * 0.05 * s * s;
-      return c + d * (iHow.w * 0.5 + l * s * (1.0 - 0.28 * s)) + up * (l * (0.35 * s + 0.75 * s * s)) + vec3(sway, 0.0, sway * 0.6);
-    } float thick(float s, float id) { return 0.019 * (1.0 - 0.62 * s); }`, `void main() { vec3 V = normalize(uCam - vP); float s = vU.y; vec3 N = normalize(vN + vec3(0.0, 0.35, 0.0) + vB * 0.9); vec3 k = mix(vec3(0.42, 0.006, 0.010), vec3(1.0, 0.085, 0.055), s * 0.85 + 0.15 * hash1(vU.z)); o = vec4(through(lit(vP, N, V, k, 0.35 + 0.65 * s, 0.85, 0.45), vP), 1.0); }`, { uHairs: { value: hairs } }, {}, `in vec4 iAt, iHow; in float iOpen; out vec3 vB;`, `float ba = id * 2.39996 + iAt.w; vB = vec3(cos(ba), 0.2, sin(ba));`, `in vec3 vB;`);
-  for (let i = 0; i < n; i++) tips.push(new Vector3(at[i * 4]! + Math.cos(at[i * 4 + 3]!) * how[i * 4 + 1]! * how[i * 4]!, at[i * 4 + 1]! + how[i * 4]! + 0.3, at[i * 4 + 2]!));
-  return { id: "vent", group, at: [2.9, 0.1], span: 9.0, lamp: 1.05, async load() {
-    const s = new Creature(await load("smoker"), { soft: 0.3, rough: 0.6 }); s.scale.setScalar(1.22); s.position.set(1.0, -0.6, -1.7); group.add(s, pipes, cores, plumes);
-    const b = await load("boulder"); for (let i = 0; i < 20; i++) { const k = new Creature(b, { rough: 0.6 }); const low = i > 10; k.position.set(low ? -5.2 + (i - 11) * 1.35 + r() : -4.6 + i * 0.95 + r(), low ? -5.2 - r() * 0.7 : -3.5 + r() * 0.2, low ? 1.2 + r() * 1.2 : 0.2 + r() * 2.0 - (i % 3)); k.scale.setScalar(low ? 1.5 + r() * 0.6 : 0.7 + r() * 0.9); k.rotation.set(r() * 3, r() * 6, r() * 3); group.add(k); }
+  const io = new InstancedBufferAttribute(open, 1), worm = (g: ReturnType<typeof grid>) => { const q = repeat(g, { iAt: [at, 4], iHow: [how, 4], iLean: [lean, 2] }); q.setAttribute("iOpen", io); return q; }, IN = `in vec4 iAt, iHow; in vec2 iLean; in float iOpen;`, EXTRA = `${IN} out vec4 vH;`;
+  // A tube: up the outside, over a rolled lip, and back down the inside, so that an empty one is a dark hole and not a cut pipe.
+  const pipes = give(surface(worm(grid(34, few ? 12 : 18)), `${TRUNK} ${NOPUSH} vec3 shape(vec2 q, float id) {
+      float u = clamp(q.x, 0.0, 1.0), a = q.y * 6.28318531, s, w, up = 0.0, R = iHow.w; vec3 c, t, x, y;
+      if (u < 0.76) { s = u / 0.76; float rings = s * iHow.x * 9.0 + iHow.y * 9.0; w = R * (0.80 + 0.20 * s + 0.035 * (fract(rings) - 0.5) + 0.05 * sin(a * 3.0 + s * 4.0 + iAt.w)); }
+      else if (u < 0.86) { float k = (u - 0.76) / 0.10 * 3.14159; s = 1.0; w = R * (0.90 + 0.125 * cos(k)); up = R * 0.16 * sin(k); }
+      else { float k = (u - 0.86) / 0.14; s = 1.0 - k * 0.55 / iHow.x; w = R * (0.775 - 0.16 * k); }
+      frame(s, c, t, x, y); return c + t * up + (x * cos(a) + y * sin(a)) * w;
+    }`, `in vec4 vH; ${SKIN} float u = vU.x, s = min(u / 0.76, 1.0), deep = smoothstep(0.855, 0.93, u); float rings = fract(s * vH.x * 9.0 + vH.y * 9.0), stain = noise(vec2(vU.y * 7.0, s * vH.x * 5.0 + vH.z * 50.0)), fine = noise(vec2(vU.y * 40.0, s * vH.x * 3.0));
+      vec3 k = mix(vec3(0.27, 0.20, 0.13), mix(vec3(0.66, 0.60, 0.48), vec3(0.90, 0.87, 0.79), vH.z), smoothstep(0.12, 0.75, s + 0.35 * (stain - 0.5))) * (0.82 + 0.20 * fine) * (0.88 + 0.12 * smoothstep(0.0, 0.25, rings));
+      k = mix(k, vec3(0.10, 0.012, 0.012), deep); float ao = mix(mix(0.16, 1.0, smoothstep(0.10, 0.62, s)), 0.03, deep); o = vec4(through(lit(vP, N, V, k, ao, 0.35 * (1.0 - deep), 0.40 * (1.0 - deep)), vP), 1.0); }`, {}, {}, EXTRA));
+  // The plume slides up out of the tube, and only unfolds once it is clear of the lip. `high` is the height above the lip.
+  const CROWN = `${TRUNK} uniform float uHairs; float tall() { return 0.62 + 0.42 * iHow.y; } float high(float k) { float l = tall() * mix(0.55, 1.0, iOpen); return mix(-l - 0.16, -0.03, iOpen) + k * l; } float out_(float h) { return smoothstep(-0.02, 0.16, h); } void rise(float h, out vec3 c, out vec3 t, out vec3 x, out vec3 y) { frame(1.0 + min(h, 0.0) / iHow.x, c, t, x, y); c += t * max(h, 0.0); }`;
+  const cores = give(surface(worm(grid(12, 12)), `${CROWN} ${NOPUSH} vec3 shape(vec2 q, float id) { float k = clamp(q.x, 0.0, 1.0), a = q.y * 6.28318531, h = high(k); vec3 c, t, x, y; rise(h, c, t, x, y); float w = iHow.w * mix(0.55, 0.52 + 0.42 * sin(3.14159 * (0.10 + 0.72 * k)), out_(h)) * (1.0 - smoothstep(0.86, 1.0, k)); return c + (x * cos(a) + y * sin(a) * 0.62) * w; }`, `in vec4 vH; ${SKIN} float k = vU.x, pale = smoothstep(0.80, 0.97, k); vec3 c = mix(vec3(0.26, 0.004, 0.008), vec3(0.72, 0.30, 0.25), pale); o = vec4(through(lit(vP, N, V, c, 0.35 + 0.65 * k, 0.6, 0.5), vP), 1.0); }`, { uHairs: { value: 1 } }, {}, EXTRA));
+  const hairs = few ? 84 : 190;
+  const plumes = fibres(worm(grid(1, 4, hairs)), `${CROWN} vec3 curve(float s, float id) {
+      float k = (id + 0.5) / uHairs, a = id * 2.39996 + iAt.w, h = high(0.02 + 0.90 * k), free = out_(h); vec3 c, t, x, y; rise(h, c, t, x, y); vec3 d = x * cos(a) + y * sin(a) * 0.72;
+      float l = (0.10 + 0.17 * sin(3.14159 * (0.14 + 0.74 * k))) * (0.80 + 0.40 * hash1(id + iAt.w)), root = iHow.w * mix(0.30, 0.55, free), sway = sin(uTime * 1.1 + iAt.w * 5.0 + k * 3.0) * 0.045 * s * s * free;
+      return c + t * (l * mix(0.9, 0.30 + 0.75 * s, free) * s) + d * (root + l * s * (1.05 - 0.35 * s) * free) + vec3(sway, 0.0, sway * 0.6);
+    } float thick(float s, float id) { return 0.0125 * (1.0 - 0.60 * s); }`, `void main() { vec3 V = normalize(uCam - vP); float s = vU.y; vec3 N = normalize(vN * 0.7 + vB); vec3 k = mix(vec3(0.20, 0.002, 0.006), vec3(0.74, 0.052, 0.030), s) * (0.70 + 0.50 * hash1(vU.z)); o = vec4(through(lit(vP, N, V, k, 0.20 + 0.80 * s, 0.6, 0.35), vP), 1.0); }`, { uHairs: { value: hairs } }, {}, `${IN} out vec3 vB;`, `float ba = id * 2.39996 + iAt.w; vec3 bc, bt, bx, by; frame(1.0, bc, bt, bx, by); vB = bx * cos(ba) + by * sin(ba) + bt * 0.25;`, `in vec3 vB;`);
+  return { id: "vent", group, at: [2.9, 0.1], span: 9.0, lamp: 1.15, async load() {
+    const s = new Creature(await load("smoker"), { soft: 0.3, rough: 0.8 }); s.scale.setScalar(1.22); s.position.set(1.0, -0.6, -1.7); group.add(floor, s, pipes, cores, plumes);
+    const b = await load("boulder"), rocks: [number, number, number][] = [[-5.9, 0.7, 0.7], [-3.9, 1.35, 0.42], [-1.5, 1.25, 0.5], [0.6, 0.7, 0.62], [1.9, 1.15, 0.46], [2.6, -1.9, 0.8], [6.6, -0.6, 0.9], [-0.4, -2.9, 0.8], [-6.2, -2.6, 1.1], [4.8, 1.2, 0.4]];
+    for (const [x, z, k] of rocks) { const c = new Creature(b, { rough: 0.8 }); c.position.set(x, ground(x, z) + 0.10 * k, z); c.scale.setScalar(k); c.rotation.set((r() - 0.5) * 0.7, r() * 6, (r() - 0.5) * 0.7); group.add(c); }
   }, step(t) {
     if (t.near < 0.2) return;
     for (puff += t.dt * 17; puff > 1; puff--) smoke.add(new Vector3(0.86 + (Math.random() - 0.5) * 0.2, 2.25, -1.7).multiplyScalar(group.scale.x).add(group.position), new Vector3((Math.random() - 0.5) * 0.25, 1.15 + Math.random() * 0.5, (Math.random() - 0.5) * 0.25), 0.62 * group.scale.x, t.time, [0.34, 0.31, 0.29]);
     let gone = 0;
-    for (let i = 0; i < n; i++) { const p = tips[i]!, d = Math.hypot(p.x - t.lamp.x, p.y - t.lamp.y), shut = d < 1.05 && t.speed > 0.25 && t.near > 0.5; open[i] = shut ? follow(open[i]!, 0.0, 15, t.dt) : Math.min(1, open[i]! + t.dt * (0.10 + 0.14 * how[i * 4 + 2]!)); if (open[i]! < 0.3) gone++; }
+    for (let i = 0; i < n; i++) { const p = tips[i]!, d = Math.hypot(p.x - t.lamp.x, p.y - t.lamp.y), shut = d < 0.95 && t.speed > 0.25 && t.near > 0.5; open[i] = shut ? follow(open[i]!, 0.0, 9, t.dt) : Math.min(1, open[i]! + t.dt * (0.12 + 0.16 * how[i * 4 + 2]!)); if (open[i]! < 0.3) gone++; }
     io.needsUpdate = true; if (gone > 3) { if (hid === 0) t.sound?.chime(3); hid++; t.met(); } else hid = 0;
-  }, touch(p, t) { for (let i = 0; i < n; i++) if (!p || tips[i]!.distanceTo(new Vector3(p.x, p.y, tips[i]!.z)) < 1.8) open[i] = 0; t.sound?.chime(3); t.met(); } };
+  }, touch(p, t) { for (let i = 0; i < n; i++) if (!p || tips[i]!.distanceTo(new Vector3(p.x, p.y, tips[i]!.z)) < 1.5) open[i] = 0; t.sound?.chime(3); t.met(); } };
 }
 
 /** The dumbo octopus flies with its ears. */
@@ -124,17 +146,11 @@ export function snailfish(): Stop {
 /** The gardens at 9,533 metres. They open where your light falls, and the floodlights show how far they go. */
 export function garden(few: boolean): Stop {
   const group = new Group(), r = random(77), n = few ? 1500 : 3400, at = new Float32Array(n * 4), how = new Float32Array(n * 4), open = new Float32Array(n).fill(0.04), clams = few ? 150 : 320, ca = new Float32Array(clams * 4), cb = new Float32Array(clams * 4), FLOOR = -2.35; let lights = -99, was = -1; const heart = new Vector3();
-  // The sea floor is worked out here once, so that everything can stand on it.
-  const table = Array.from({ length: 4096 }, () => r()), cell = (x: number, y: number) => table[(((x & 63) * 64 + (y & 63)) & 4095)]!, soft = (t: number) => t * t * (3 - 2 * t);
-  const bump = (x: number, y: number) => { const i = Math.floor(x), j = Math.floor(y), a = soft(x - i), b = soft(y - j); return mix(mix(cell(i, j), cell(i + 1, j), a), mix(cell(i, j + 1), cell(i + 1, j + 1), a), b); };
-  const ground = (x: number, z: number) => FLOOR - 0.45 + 0.95 * bump(x * 0.27 + 20, z * 0.27 + 20) + 0.24 * bump(x * 0.9 + 5, z * 0.9) + 0.05 * bump(x * 4, z * 4) + 0.035 * Math.max(-z - 2, 0) ** 1.15;
-  const land = grid(few ? 90 : 140, few ? 60 : 90), p = land.getAttribute("position") as BufferAttribute, N = new Float32Array(p.count * 3), e = 0.06;
-  for (let i = 0; i < p.count; i++) { const x = (p.getX(i) - 0.5) * 38, z = 14.2 - p.getY(i) ** 1.35 * 38, y = ground(x, z), a = ground(x + e, z) - y, b = ground(x, z + e) - y, l = Math.hypot(a, e, b); p.setXYZ(i, x, y, z); N.set([-a / l, e / l, -b / l], i * 3); }
-  land.setAttribute("normal", new BufferAttribute(N, 3));
-  const earth = new Mesh(land, paint(`in vec3 position, normal; out vec3 vP, vN; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz; vN = normal; gl_Position = projectionMatrix * viewMatrix * w; }`, /* glsl */ `in vec3 vP, vN; void main() {
+  const hill = relief(r), ground = (x: number, z: number) => FLOOR - 0.45 + 0.95 * hill(x * 0.27 + 20, z * 0.27 + 20) + 0.24 * hill(x * 0.9 + 5, z * 0.9) + 0.05 * hill(x * 4, z * 4) + 0.035 * Math.max(-z - 2, 0) ** 1.15;
+  const earth = seabed(ground, 38, 14.2, -23.8, few ? 90 : 140, few ? 60 : 90, /* glsl */ `void main() {
       vec3 V = normalize(uCam - vP), N = normalize(vN); vec2 g = vP.xz; float d = length(uCam - vP), f = noise(g * 23.0), f2 = noise(g * 23.0 + 9.0), b = fbm(g * 2.2); N = normalize(N + 0.38 * smoothstep(26.0, 8.0, d) * vec3(f - 0.5, 0.0, f2 - 0.5));
       vec3 k = mix(vec3(0.17, 0.140, 0.108), vec3(0.37, 0.31, 0.235), b) * (0.78 + 0.44 * f); float film = smoothstep(0.55, 0.74, fbm(g * 0.7 + 20.0)); k = mix(k, vec3(0.80, 0.80, 0.755), film * 0.66); // pale mats of bacteria, where the gas seeps out
-      o = vec4(through(lit(vP, N, V, k, 0.9, 0.0, 0.12), vP), 1.0); }`, {}, { side: DoubleSide })); earth.frustumCulled = false;
+      o = vec4(through(lit(vP, N, V, k, 0.9, 0.0, 0.12), vP), 1.0); }`);
   const clump = Array.from({ length: 40 }, (_, i) => { const z = 6.2 - ((i * 0.618) % 1) ** 1.2 * 18, wide = (12 - z) * 0.72; return [(((i * 0.755) % 1) - 0.5) * 2 * wide, z, 0.75 + r() * 1.35] as const; });
   for (let i = 0; i < n; i++) { const c = clump[Math.floor(r() * 40)]!, a = r() * 6.283, d = Math.sqrt(-2 * Math.log(1 - r() * 0.95)) * 0.42 * c[2], x = c[0] + Math.cos(a) * d * 1.3, z = Math.min(7.2, c[1] + Math.sin(a) * d); at.set([x, ground(x, z), z, r() * 6.283], i * 4); how.set([(0.55 + r() * 0.75) * (1.15 - 0.16 * Math.min(2, d)), 0.20 + r() * 0.62, 0.018 + r() * 0.013, r()], i * 4); }
   for (let i = 0; i < clams; i++) { const c = clump[Math.floor(r() * 40)]!, a = r() * 6.283, d = 0.4 + r() * 1.9, x = c[0] + Math.cos(a) * d, z = Math.min(7.4, c[1] + Math.sin(a) * d * 0.8), s = 0.11 + r() * 0.10; ca.set([x, ground(x, z) + s * 0.35, z, s], i * 4); cb.set([r() * 0.9 - 0.25, r() * 6.283, r(), 0], i * 4); }
@@ -147,12 +163,12 @@ export function garden(few: boolean): Stop {
   const tufts = fibres(worm(grid(1, 4, petals)), `${STALK} vec3 curve(float s, float id) {
       float a = (id + 0.3 * hash1(id + iHow.w)) / ${petals.toFixed(1)} * 6.28318, k = iOpen; vec3 c = stalk(1.0), up = normalize(c - stalk(0.9)), x = normalize(cross(up, vec3(0.2, 0.1, 0.97))), y = cross(up, x), d = x * cos(a) + y * sin(a);
       float th = mix(0.10, 1.75, k) * (0.45 + 0.55 * s), l = (0.10 + 0.26 * k) * (0.75 + 0.5 * iHow.w); return c + d * (iHow.z * 0.7 + sin(th) * l * s) + up * (cos(th * 0.72) * l * s) + d * 0.016 * sin(uTime * 1.3 + iAt.w * 7.0 + s * 3.0) * s;
-    } float thick(float s, float id) { return 0.022 * (1.0 - 0.55 * s); }`, `void main() { vec3 V = normalize(uCam - vP), N = normalize(vN + vec3(0.0, 0.8, 0.0)); float s = vU.y; vec3 k = mix(vec3(0.34, 0.002, 0.012), mix(vec3(0.72, 0.012, 0.022), vec3(0.98, 0.10, 0.045), vO.y), s); o = vec4(through(lit(vP, N, V, k, 0.25 + 0.75 * s, 0.75, 0.4) * (0.5 + 0.6 * vO.x), vP), 1.0); }`, {}, {}, `in vec4 iAt, iHow; in float iOpen; out vec2 vO;`, `vO = vec2(iOpen, fract(iHow.w * 7.3));`, `in vec2 vO;`);
+    } float thick(float s, float id) { return 0.022 * (1.0 - 0.55 * s); }`, `void main() { vec3 V = normalize(uCam - vP), N = normalize(vN + vec3(0.0, 0.8, 0.0)); float s = vU.y; vec3 k = mix(vec3(0.16, 0.001, 0.006), mix(vec3(0.46, 0.006, 0.016), vec3(0.78, 0.060, 0.030), vO.y), smoothstep(0.0, 0.8, s)); k = mix(k, vec3(0.90, 0.27, 0.20), smoothstep(0.72, 1.0, s) * 0.45); k *= 0.72 + 0.42 * smoothstep(0.5, 0.15, abs(vU.x - 0.5)); o = vec4(through(lit(vP, N, V, k, 0.15 + 0.85 * s, 0.6, 0.4) * (0.5 + 0.6 * vO.x), vP), 1.0); }`, {}, {}, `in vec4 iAt, iHow; in float iOpen; out vec2 vO;`, `vO = vec2(iOpen, fract(iHow.w * 7.3));`, `in vec2 vO;`);
   const shells = surface(repeat(grid(10, 12), { iAt: [ca, 4], iHow: [cb, 4] }), `${NOPUSH} vec3 shape(vec2 q, float id) { float side = q.y < 0.5 ? 1.0 : -1.0, v = clamp(abs(q.y - 0.5) * 2.0, 0.0, 1.0), u = clamp(q.x, 0.0, 1.0) * 3.14159, w = v * 1.5708; vec3 p = vec3(-cos(u) * 1.45, sin(u) * sin(w) * 1.0, side * sin(u) * cos(w) * 0.42); p.y += 0.10 * (1.0 - v); float a = iHow.y, t = iHow.x; p.yz = mat2(cos(t), sin(t), -sin(t), cos(t)) * p.yz; p.xz = mat2(cos(a), sin(a), -sin(a), cos(a)) * p.xz; return p * iAt.w + iAt.xyz; }`, `${SKIN} float ring = 0.5 + 0.5 * sin(abs(vU.y - 0.5) * 120.0); vec3 k = vec3(0.90, 0.885, 0.84) * (0.86 + 0.14 * ring) * (0.85 + 0.25 * noise(vP.xy * 9.0)); o = vec4(through(lit(vP, N, V, k, 0.9, 0.25, 0.7), vP), 1.0); }`, {}, {}, `in vec4 iAt, iHow;`);
   group.add(earth, pipes, tufts, shells);
-  return { id: "garden", group, at: [0, 0], span: 0, lamp: 1.5, floor: FLOOR, load: () => Promise.resolve(), step(t) {
+  const stop: Stop = { id: "garden", group, at: [0, 0], span: 0, lamp: 1.5, floor: FLOOR, load: () => Promise.resolve(), step(t) {
     if (t.near < 0.1) return; if (t.end && lights < 0) { lights = t.time; heart.set(2, 0, 2); } // nobody should go home without seeing it
-    const wave = (t.time - lights - 0.4) * 5.5, lit = lights > 0; let out = 0, moved = 0;
+    const wave = (t.time - lights - 0.4) * 5.5, lit = lights > 0; stop.lamp = lit ? mix(1.5, 0.55, ease(0.5, 2.6, t.time - lights)) : 1.5; let out = 0, moved = 0;
     sea.uFlood.value = lit ? t.near * (ease(0, 0.25, t.time - lights) * 0.35 + ease(0.5, 2.6, t.time - lights) * 0.65) * (t.time - lights < 0.5 && Math.sin((t.time - lights) * 70) > 0.2 ? 0.3 : 1) : 0;
     for (let i = 0; i < n; i++) {
       const was_ = open[i]!; if (was_ >= 1) { out++; continue; }
@@ -161,5 +177,6 @@ export function garden(few: boolean): Stop {
     }
     if (moved || was !== n) io.needsUpdate = true; was = n; if (out / n > 0.12) t.met();
   }, touch(p, t) { if (lights < 0) { lights = t.time; heart.set(p?.x ?? 0, 0, 2); t.sound?.bloom(); } t.met(); } };
+  return stop;
 }
 export { DoubleSide, over };

@@ -1,6 +1,6 @@
 import { DoubleSide, Group, InstancedBufferAttribute, Mesh, Vector3 } from "three";
-import { Creature, load } from "./model";
-import { grid, mix, NOPUSH, random, repeat, surface, threads, tubes, follow } from "./parts";
+import { load } from "./model";
+import { ease, grid, mix, NOPUSH, random, relief, repeat, seabed, surface, threads, tubes, follow } from "./parts";
 import { over, paint } from "./stage";
 import type { Stop, Tick } from "./types";
 
@@ -22,7 +22,7 @@ export function surfaceStop(): Stop {
 
 /** Giant kelp. Every blade bends away from the lamp as if it were a hand. */
 export function kelp(few: boolean): Stop {
-  const group = new Group(), r = random(4), stems = few ? 13 : 20, tall = 24, blades = few ? 52 : 66;
+  const group = new Group(), r = random(4), stems = few ? 13 : 20, tall = 24, blades = few ? 58 : 84;
   // Two thick ones close by, the rest further and further back.
   const roots: [number, number][] = [[5.6, 3.2], [2.6, 1.4], [4.4, -0.8], [1.2, -3.0], [7.4, -2.2], [-6.6, 3.6]];
   for (let i = roots.length; i < stems; i++) { const far = ((i * 0.381) % 1) * 12; roots.push([((i * 0.618) % 1) * (15 + far * 0.8) - 1.2 - far * 0.9, -3.5 - far]); }
@@ -34,15 +34,15 @@ export function kelp(few: boolean): Stop {
     vec3 push(vec3 w) { vec2 d = w.xy - uWake.xy; float k = exp(-dot(d, d) * 0.34) * smoothstep(-8.0, -1.0, w.z); return w + vec3(uWake.zw * 0.26 + normalize(d + 1e-3) * 0.75, 0.0) * k; }`;
   const at = new Float32Array(stems * blades * 4), how = new Float32Array(stems * blades * 4);
   for (let i = 0, n = 0; i < stems; i++) for (let j = 0; j < blades; j++, n++) {
-    at.set([roots[i]![0], roots[i]![1], (j + 0.4 + r() * 0.3) / blades, i * 0.37 + 0.13], n * 4);
-    how.set([j * 2.6 + r() * 1.2, 1.15 + r() * 0.85, 0.30 + r() * 0.62, r()], n * 4);
+    at.set([roots[i]![0], roots[i]![1], (j + r() * 0.9) / blades, i * 0.37 + 0.13], n * 4);
+    how.set([j * 2.4 + r() * 1.9, 0.95 + r() * 1.05, 0.25 + r() * 0.80, r()], n * 4);
   }
   const leaf = repeat(grid(4, 14), { iAt: [at, 4], iHow: [how, 4] });
   const leaves = surface(leaf, /* glsl */ `${SWAY}
     vec3 pushed(vec3 w, vec2 q, float id) { return mix(w, push(w), 0.55 + 0.45 * q.y); }
     vec3 shape(vec2 q, float id) {
       float l = q.y, a = iHow.x + sin(uTime * 0.4 + iAt.w * 9.0) * 0.25, size = iHow.y * 1.55; vec3 c = stem(iAt.z, iAt.xy, iAt.w), out_ = vec3(cos(a), 0.0, sin(a) * 0.8), side = vec3(-sin(a) * 0.75, 0.62, cos(a) * 0.55);
-      float wave = sin(l * 5.5 - uTime * 1.5 + iHow.w * 20.0) * 0.12 * l, x = q.x - 0.5, wide = l < 0.085 ? 0.014 + 0.050 * pow(sin(3.14159 * l / 0.085), 0.7) : 0.25 * pow(sin(3.14159 * clamp((l - 0.085) * 0.99 + 0.035, 0.0, 1.0)), 0.62) * (1.0 - 0.30 * l);
+      float wave = sin(l * 5.5 - uTime * 1.5 + iHow.w * 20.0) * 0.12 * l, x = q.x - 0.5, wide = l < 0.085 ? 0.012 + 0.066 * pow(sin(3.14159 * clamp(l / 0.085, 0.0, 1.0)), 0.6) : 0.25 * pow(sin(3.14159 * clamp((l - 0.085) * 0.99 + 0.035, 0.0, 1.0)), 0.62) * (1.0 - 0.30 * l);
       float ruffle = sin(l * 50.0 + iHow.w * 40.0) * 0.045 * abs(x) * 2.0 * smoothstep(0.08, 0.25, l);
       vec3 p = c + out_ * (l * size * 0.94 + 0.05) + vec3(0.0, (0.60 * l - iHow.z * l * l * 1.45) * size + wave, 0.0);
       return p + side * x * wide * 2.0 + vec3(0.0, 0.0, ruffle + x * x * 0.14) + side * wave * 0.4;
@@ -50,17 +50,20 @@ export function kelp(few: boolean): Stop {
     void main() {
       vec3 V = normalize(uCam - vP), N = normalize(vN); if (dot(N, V) < 0.0) N = -N; float x = abs(vU.x - 0.5) * 2.0, l = vU.y;
       float veins = noise(vec2(vU.x * 15.0, l * 5.0 + vH.w * 30.0)) * 0.55 + noise(vec2(vU.x * 42.0, l * 13.0)) * 0.3, tooth = step(0.90 + 0.10 * abs(sin(l * 130.0)), x); if (tooth > 0.5 && l > 0.12) discard;
-      vec3 k = mix(vec3(0.34, 0.20, 0.018), vec3(0.86, 0.56, 0.065), veins + 0.25 * vH.w); k = mix(k, vec3(0.98, 0.74, 0.16), smoothstep(0.72, 1.0, x) * 0.5);
-      float bulb = smoothstep(0.092, 0.080, l); k = mix(k, vec3(0.80, 0.52, 0.10), bulb);
+      vec3 k = mix(vec3(0.42, 0.19, 0.008), vec3(1.0, 0.56, 0.030), veins + 0.30 * vH.w); k = mix(k, vec3(1.0, 0.76, 0.12), smoothstep(0.70, 1.0, x) * 0.6);
+      float bulb = smoothstep(0.092, 0.080, l); k = mix(k, vec3(0.92, 0.56, 0.07), bulb);
       // Close to the surface some red light is still left, so brown weed glows gold with the sun behind it.
-      vec3 sun = vec3(1.0, 0.90, 0.62) * exp(-uDepth * 0.035); float behind = pow(max(dot(-V, normalize(vec3(0.225, 0.81, -0.545))), 0.0), 1.4), facing = abs(dot(N, normalize(vec3(0.225, 0.81, -0.545))));
-      vec3 c = lit(vP, N, V, k, 0.85, 0.5, 0.55) * 0.55 + k * sun * (0.16 + facing * (0.55 + 1.7 * behind) * (0.55 + 0.9 * caustic(vP.xz * 0.8 + vP.y * 0.4))) * (bulb > 0.5 ? 1.5 : 1.0);
+      vec3 sun = vec3(1.0, 0.90, 0.62) * exp(-uDepth * 0.035); float behind = pow(max(dot(-V, normalize(vec3(0.225, 0.81, -0.545))), 0.0), 1.2), facing = abs(dot(N, normalize(vec3(0.225, 0.81, -0.545))));
+      float through_ = facing * (0.50 + 2.6 * behind) * (0.55 + 0.9 * caustic(vP.xz * 0.8 + vP.y * 0.4));
+      vec3 c = lit(vP, N, V, k, 0.85, 0.3, 0.55) * 0.42 + k * sun * (0.16 + 1.25 * through_) * (bulb > 0.5 ? 1.35 : 1.0);
+      // The water closes over the far plants, and hardly at all over the near ones.
+      float d = length(vP - uCam); o = vec4(mix(c, through(c, vP), smoothstep(5.0, 17.0, d)), 1.0); return;
       o = vec4(through(c, vP), 1.0);
     }`, {}, {}, `in vec4 iAt, iHow; out vec4 vH;`);
   (leaves.material as { vertexShader: string }).vertexShader = (leaves.material as { vertexShader: string }).vertexShader.replace("vK = 0.0;", "vK = 0.0; vH = iHow;");
   const names = roots.map(([x, z], i) => `if (i == ${i}) return vec3(${x.toFixed(3)}, ${z.toFixed(3)}, ${(i * 0.37 + 0.13).toFixed(3)});`).join("\n");
   const stalks = tubes(stems, 70, 6, /* glsl */ `${SWAY} vec3 rootOf(int i) { ${names} return vec3(0.0); } vec3 curve(float s, float id) { vec3 k = rootOf(int(id + 0.5)); return stem(s, k.xy, k.z); } float thick(float s, float id) { return 0.060; } vec3 pushed(vec3 w, vec2 q, float id) { return mix(w, push(w), 0.55); }`,
-    `void main() { vec3 V = normalize(uCam - vP), N = normalize(vN); if (dot(N, V) < 0.0) N = -N; vec3 k = vec3(0.62, 0.38, 0.06); o = vec4(through(lit(vP, N, V, k, 0.9, 0.5, 0.5) * 0.5 + k * vec3(1.0, 0.9, 0.62) * exp(-uDepth * 0.035) * (0.16 + 0.7 * max(N.y + N.x * 0.6, 0.0)), vP), 1.0); }`);
+    `void main() { vec3 V = normalize(uCam - vP), N = normalize(vN); if (dot(N, V) < 0.0) N = -N; vec3 k = vec3(0.60, 0.31, 0.03); vec3 c = lit(vP, N, V, k, 0.9, 0.3, 0.5) * 0.45 + k * vec3(1.0, 0.9, 0.62) * exp(-uDepth * 0.035) * (0.22 + 0.9 * max(N.y * 0.5 + N.x * 0.8, 0.0)); o = vec4(mix(c, through(c, vP), smoothstep(5.0, 17.0, length(vP - uCam))), 1.0); }`);
   group.add(stalks, leaves);
   let brushed = 0;
   return { id: "kelp", group, at: [0, 0], span: 0, lamp: 0, load: () => Promise.resolve(), step(t) {
@@ -77,6 +80,9 @@ export function kelp(few: boolean): Stop {
 
 const PULSE = `float beat(float t) { t = fract(t); return smoothstep(0.0, 0.26, t) * smoothstep(1.0, 0.30, t); }`;
 
+/** Once it has been touched the ring flares, and then keeps a faint glow for as long as you stay. */
+const GREEN = `float live() { float age = uTime - uFlash; return age < 0.0 ? 0.0 : exp(-age * 0.55) + 0.30 * smoothstep(0.0, 1.0, age) * exp(-max(age - 25.0, 0.0) * 0.3); }`;
+
 /** A hydromedusa as clear as glass, until it is bothered. */
 class Crystal {
   readonly group = new Group();
@@ -85,7 +91,7 @@ class Crystal {
     const u = { uFlash: this.flash, uSeed: { value: seed } };
     const BELL = /* glsl */ `uniform float uSeed; ${PULSE}
       vec3 bell(float u, float a) { float c = beat(uTime * 0.42 + uSeed * 0.37 - 0.10 * u), th = min(u, 1.0) * 1.5708; float r = pow(sin(th), 0.92) * (1.0 - 0.20 * c * u), y = cos(th) * 0.58 * (1.0 + 0.24 * c) - 0.10 * c * u * u; return vec3(cos(a) * r, y, sin(a) * r); }`;
-    const shell = (inner: boolean) => surface(grid(40, 72), `${BELL} ${NOPUSH} vec3 shape(vec2 q, float id) { float u = clamp(q.x, 0.0, 1.0); return bell(u, q.y * 6.28318531)${inner ? " * vec3(0.90, 0.62, 0.90) - vec3(0.0, 0.02, 0.0)" : ""}; }`, /* glsl */ `uniform float uFlash, uSeed;
+    const shell = (inner: boolean) => surface(grid(40, 72), `${BELL} ${NOPUSH} vec3 shape(vec2 q, float id) { float u = clamp(q.x, 0.0, 1.0); return bell(u, q.y * 6.28318531)${inner ? " * vec3(0.90, 0.62, 0.90) - vec3(0.0, 0.02, 0.0)" : ""}; }`, /* glsl */ `uniform float uFlash, uSeed; ${GREEN}
       void main() {
         vec3 V = normalize(uCam - vP), N = normalize(vN); if (dot(N, V) < 0.0) N = -N; float rim = pow(1.0 - abs(dot(N, V)), 2.4), u = vU.x, a = vU.y * 6.28318531, age = uTime - uFlash;
         float canal = pow(abs(cos(a * 32.0)), 26.0) * smoothstep(0.16, 0.34, u) * smoothstep(1.0, 0.93, u), edge = smoothstep(0.955, 0.99, u), stomach = smoothstep(0.26, 0.16, u);
@@ -93,14 +99,18 @@ class Crystal {
         float a0 = rim * 0.34 + 0.030${inner ? " + canal * 0.34 + stomach * 0.16" : ""} + edge * 0.35;
         vec3 c = (uUp * 1.9 + vec3(0.35) * uSunlit + lampColour(length(uLamp - vP)) * 0.55) * (0.55 + 0.9 * rim) + shine * (uUp * 2.2 + lampColour(length(uLamp - vP)) * 2.0);
         // Green fluorescent protein: a ring of a hundred tiny lights along the rim.
-        float live = exp(-max(age, 0.0) * 0.85) * step(0.0, age), run = smoothstep(0.0, 0.25, age - 0.45 * abs(fract(a / 6.28318531 + uSeed) - 0.5)); float dots = 0.35 + 0.65 * pow(abs(cos(a * 50.0)), 4.0);
-        vec3 green = vec3(0.10, 1.0, 0.38) * live * run * (${inner ? "0.0" : "1.0"} * smoothstep(0.90, 0.985, u) * dots * 9.0 + 0.16 * u * u);
+        float run = smoothstep(0.0, 0.25, age - 0.45 * abs(fract(a / 6.28318531 + uSeed) - 0.5)); float dots = 0.35 + 0.65 * pow(abs(cos(a * 50.0)), 4.0);
+        vec3 green = vec3(0.045, 1.0, 0.24) * live() * run * (${inner ? "0.0" : "1.0"} * smoothstep(0.90, 0.985, u) * dots * 9.0 + 0.16 * u * u);
         o = vec4(through(c, vP) * a0 + green, a0);
       }`, u, { ...over });
     const out = shell(false), inn = shell(true);
     inn.renderOrder = 3; out.renderOrder = 4;
-    const arms = threads(88, 26, /* glsl */ `${BELL} vec3 curve(float s, float id) { float a = (id + hash1(id) * 0.5) / 88.0 * 6.28318531, l = 1.1 + 1.9 * hash1(id * 3.1 + uSeed); vec3 e = bell(0.985, a); float lag = beat(uTime * 0.42 + uSeed * 0.37 - 0.10 - s * 0.35); e.xz *= 1.0 - 0.22 * s + 0.10 * (lag - 0.4) * s; e.y -= s * l; e.x += sin(s * 5.0 - uTime * 0.9 + id) * 0.07 * s; e.z += cos(s * 4.0 - uTime * 0.8 + id * 1.7) * 0.07 * s; return e; } float thick(float s, float id) { return 0.0075 * (1.0 - 0.6 * s); }`,
-      `uniform float uFlash; void main() { float age = uTime - uFlash, live = exp(-max(age, 0.0) * 0.9) * step(0.0, age); float a = 0.34 * vK * (1.0 - vU.y * 0.8); vec3 c = uUp * 1.8 + vec3(0.25) * uSunlit + lampColour(length(uLamp - vP)) * 0.6; o = vec4(through(c, vP) * a + vec3(0.1, 1.0, 0.4) * live * exp(-vU.y * 9.0) * 0.7 * vK, a); }`, u);
+    // Tentacles of every length, each drifting its own way. Short ones are drawn up, long ones are fishing.
+    const arms = threads(76, 40, /* glsl */ `${BELL} vec3 curve(float s, float id) {
+        float h = hash1(id * 3.1 + uSeed), a = (id + 0.7 * hash1(id + 5.0)) / 76.0 * 6.28318531, l = mix(0.35, 3.3, h * h * (1.3 - 0.3 * h)); vec3 e = bell(0.985, a), d = vec3(cos(a), 0.0, sin(a)); float lag = beat(uTime * 0.42 + uSeed * 0.37 - 0.10 - s * 0.45), t = uTime * 0.55;
+        e += d * (0.16 * s * (1.0 - 1.9 * s) + 0.10 * (lag - 0.4) * s); e.y -= l * (s - 0.10 * s * s);
+        return e + s * vec3(sin(s * l * 1.7 - t + uSeed * 4.0), 0.0, cos(s * l * 1.4 - t * 0.9 + uSeed * 7.0)) * 0.20 + s * vec3(sin(s * l * 4.1 - t * 1.6 + id * 1.3), 0.0, cos(s * l * 3.7 - t * 1.5 + id * 2.1)) * 0.075; } float thick(float s, float id) { return 0.0068 * (1.0 - 0.7 * s) + 0.010 * exp(-s * 40.0); }`,
+      `uniform float uFlash; ${GREEN} void main() { float a = 0.30 * vK * pow(1.0 - vU.y, 0.8); vec3 c = uUp * 1.8 + vec3(0.25) * uSunlit + lampColour(length(uLamp - vP)) * 0.6; o = vec4(through(c, vP) * a + vec3(0.06, 1.0, 0.30) * live() * exp(-vU.y * 12.0) * 0.8 * vK, a); }`, u);
     this.group.add(inn, out, arms);
     this.group.scale.setScalar(size);
   }
@@ -152,13 +162,18 @@ export function sardines(few: boolean): Stop {
   }, step(t) { if (t.near > 0.5 && t.speed > 2.5) { t.met(); t.sound?.brush(Math.min(1, t.speed / 14)); } }, touch(_, t) { t.met(); } };
 }
 
-/** The deepest thing that lives on sunlight. It looks grey until you bring white light. */
-export function ledge(): Stop {
-  const group = new Group(), seen = { value: 0 };
-  return { id: "ledge", group, solo: [-2.4, 0.3, 0.9], at: [3.1, -0.5], span: 8.4, lamp: 1, async load() {
-    const rock = new Creature(await load("ledge"), { soft: 0.4, rough: 0.8 }); rock.rotation.set(0, -0.25, 0.04); rock.position.set(1.2, 0.3, 0); rock.scale.setScalar(1.12); group.add(rock);
-    const under = new Creature(await load("ledge"), { soft: 0.4, rough: 0.8 }); under.rotation.set(0.5, Math.PI - 0.5, -0.12); under.position.set(3.4, -3.1, -1.6); under.scale.setScalar(1.5); group.add(under);
-    const b = await load("boulder"); for (const [x, y, z, s] of [[-1.9, 1.55, 0.5, 0.24], [2.2, 1.95, 0.2, 0.36]] as const) { const k = new Creature(b, { rough: 0.8 }); k.position.set(x, y, z); k.scale.setScalar(s); group.add(k); }
-  }, step(t) { if (t.near > 0.6) { const d = Math.hypot(t.lamp.x, t.lamp.y); seen.value = follow(seen.value, d < 3.6 ? 1 : 0, 0.8, t.dt); if (seen.value > 0.72 && t.speed > 0.4) t.met(); } }, touch(_, t) { t.met(); } };
+/** The side of an underwater mountain. It is grey until your lamp finds the crust that grows on it. */
+export function ledge(few: boolean): Stop {
+  const group = new Group(), seen = { value: 0 }, hill = relief(random(8));
+  // How far the cliff stands out at each point. It has steps in it, and falls away into the dark on the left.
+  const cliff = (x: number, v: number) => { const y = -v, n = hill(x * 0.30 + 11, v * 0.30 + 11), step = y * 0.42 + 0.9 * n, f = step - Math.floor(step); return -3.0 + 2.1 * n + 1.15 * (ease(0, 0.16, f) - f) + 0.95 * hill(x * 0.75 + 3, v * 0.9 + 3) + 0.42 * hill(x * 2.0, v * 2.2) + 0.15 * hill(x * 5.2 + 9, v * 5.6) - 0.50 * Math.max(-0.4 - x - 0.25 * y, 0) ** 1.5 + 0.10 * Math.max(x - 2, 0); };
+  const wall = seabed(cliff, 30, 10, -10, few ? 130 : 230, few ? 100 : 170, /* glsl */ `void main() {
+      vec3 V = normalize(uCam - vP), N = normalize(vN); vec4 g = stone(vQ * 1.7), fine = stone(vQ * 6.5 + 4.0); vec3 lean = g.yzw * 0.62 + fine.yzw * 0.22; lean = vec3(lean.x, -lean.z, lean.y); N = normalize(N - 0.72 * (lean - dot(lean, N) * N));
+      vec3 k = mix(vec3(0.050, 0.047, 0.045), vec3(0.20, 0.185, 0.165), g.x) * (0.6 + 0.8 * fine.x); // bare rock
+      float spread = fbm(vQ.xz * 0.95 + vec2(4.0, 9.0)) + 0.26 * (g.x - 0.5) + 0.12 * N.y, crust = smoothstep(0.43, 0.475, spread), lip = crust * smoothstep(0.54, 0.475, spread);
+      vec3 alga = mix(vec3(0.26, 0.006, 0.022), vec3(0.56, 0.050, 0.075), fine.x * 1.1 + 0.15 * g.x); alga = mix(alga, vec3(0.74, 0.27, 0.27), lip * 0.55 * smoothstep(0.35, 0.65, fine.x)); // paler where it is growing
+      k = mix(k, alga, crust); o = vec4(through(lit(vP, N, V, k, 0.30 + 1.0 * clamp(g.x, 0.0, 0.7), 0.05 * crust, 0.22 + 0.25 * crust), vP), 1.0); }`);
+  wall.rotation.x = Math.PI / 2; wall.position.x = 1.5; group.add(wall);
+  return { id: "ledge", group, solo: [0, 0, 1], at: [3.1, 0], span: 9.0, lamp: 1.05, load: () => Promise.resolve(), step(t) { if (t.near > 0.6) { const d = Math.hypot(t.lamp.x, t.lamp.y); seen.value = follow(seen.value, d < 3.8 ? 1 : 0, 0.8, t.dt); if (seen.value > 0.72 && t.speed > 0.4) t.met(); } }, touch(_, t) { t.met(); } };
 }
 export { InstancedBufferAttribute, mix };

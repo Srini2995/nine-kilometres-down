@@ -63,6 +63,6 @@ describe("the facts", () => {
   });
   it("cover every stop", () => expect(SCENES.map((s) => s.id)).toEqual(ORDER.slice(1)));
   it("have a file for every model the sea loads", () => {
-    for (const m of ["sardine", "ledge", "boulder", "barreleye", "barreleye-eye", "squid", "whale", "angler", "smoker", "octopus", "snailfish"]) expect(existsSync(`public/models/${m}.bin`), m).toBe(true);
+    for (const m of ["sardine", "boulder", "barreleye", "barreleye-eye", "squid", "whale", "angler", "smoker", "octopus", "snailfish"]) expect(existsSync(`public/models/${m}.bin`), m).toBe(true);
   });
 });

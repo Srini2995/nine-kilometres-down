@@ -15,7 +15,7 @@ import { ORDER, DEPTHS, type StopId } from "@/lib/stops";
 
 const APART = 30;
 /** How far a scene may run past the edges of a phone. */
-const BLEED: Partial<Record<string, number>> = { sardines: 1.55, ledge: 1.5, vent: 1.5, living: 1.5, alarm: 1.1, snailfish: 1.12, crystal: 1.15, barreleye: 1.1, angler: 1.05 };
+const BLEED: Partial<Record<string, number>> = { sardines: 1.55, ledge: 1.5, vent: 1.5, living: 1.5, alarm: 1.7, snailfish: 1.12, crystal: 1.15, barreleye: 1.1, angler: 1.05 };
 
 export interface Frame { depth: number; stop: number; end: boolean; lamp: { x: number; y: number; on: number } }
 export interface Section { top: number; height: number }
@@ -50,7 +50,7 @@ export class Dive {
     this.stage = new Stage(o.canvas);
     const { scene } = this.stage;
     this.bubbles = new Puffs(420, "bubble"); this.sparks = new Puffs(900, "spark"); this.smoke = new Puffs(150, "smoke");
-    const make: (() => Stop)[] = [surfaceStop, () => kelp(o.touch), crystal, () => sardines(o.touch), ledge, comb, barreleye, o.only === "giant-squid" ? squid : alarm, whale, angler, () => vent(this.smoke, o.touch), living, octopus, snailfish, () => garden(o.touch)];
+    const make: (() => Stop)[] = [surfaceStop, () => kelp(o.touch), crystal, () => sardines(o.touch), () => ledge(o.touch), comb, barreleye, o.only === "giant-squid" ? squid : alarm, whale, angler, () => vent(this.smoke, o.touch), living, octopus, snailfish, () => garden(o.touch)];
     this.one = o.only ? ORDER.indexOf(o.only === "giant-squid" ? "alarm" : o.only) : -1;
     this.stops = make.map((f, i) => (this.one < 0 || i === this.one ? f() : null)); if (this.one >= 0) this.u = this.lastU = this.one;
     const dot = new BufferGeometry(); dot.setAttribute("position", new BufferAttribute(new Float32Array(3), 3));

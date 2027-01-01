@@ -18,10 +18,10 @@ export function background() {
         vec3 S = normalize(BEAM); float shallow = exp(-uDepth * 0.022);
         if (d.y > 0.015 && up > 0.0 && up < 46.0) {
           float t = up / d.y; vec2 p = uCam.xz + d.xz * t, e = vec2(0.05 + t * 0.006, 0.0); float h = wave(p * 0.62), flat_ = exp(-t * 0.030);
-          vec3 n = normalize(vec3(-(wave((p + e.xy) * 0.62) - h) / e.x * 0.42 * flat_, -1.0, -(wave((p + e.yx) * 0.62) - h) / e.x * 0.42 * flat_));
+          vec3 n = normalize(vec3(-(wave((p + e.xy) * 0.62) - h) / e.x * 0.50 * flat_, -1.0, -(wave((p + e.yx) * 0.62) - h) / e.x * 0.50 * flat_));
           vec3 r = refract(d, n, 1.333); vec3 w = reflect(d, n); w.y = -abs(w.y);
           float ci = max(dot(d, -n), 0.0), k2 = 1.0 - 1.777 * (1.0 - ci * ci), f = k2 <= 0.0 ? 1.0 : 0.02 + 0.98 * pow(1.0 - sqrt(k2), 3.0);
-          float sun = max(dot(r, normalize(SUN)), 0.0); vec3 sky = mix(vec3(0.72, 1.28, 1.42), vec3(0.22, 0.80, 1.35), clamp(r.y, 0.0, 1.0)) * 1.35 + vec3(1.0, 0.97, 0.86) * (pow(sun, 380.0) * 46.0 + pow(sun, 22.0) * 1.6);
+          float sun = max(dot(r, normalize(SUN)), 0.0); vec3 sky = mix(vec3(0.46, 1.16, 1.40), vec3(0.13, 0.66, 1.30), clamp(r.y, 0.0, 1.0)) * 1.30 + vec3(1.0, 0.97, 0.86) * (pow(sun, 380.0) * 46.0 + pow(sun, 22.0) * 1.6);
           vec3 s = dot(r, r) < 0.01 ? veil(w) * 0.95 : mix(sky, veil(w), f);
           c = mix(c, s, exp(-t * 0.050) * smoothstep(0.015, 0.10, d.y));
         }

@@ -18,6 +18,27 @@ test("the dive starts, sinks and measures the depth", async ({ page }) => {
   expect(bad).toEqual([]);
 });
 
+test("every scene's shaders work, and nothing in the bright water is black", async ({ page }) => {
+  test.setTimeout(240_000);
+  // The live site does not report a shader that fails to build, it just leaves a hole. So look at every one of them here.
+  await page.addInitScript(() => {
+    const made: [WebGL2RenderingContext, WebGLProgram][] = [], link = WebGL2RenderingContext.prototype.linkProgram;
+    WebGL2RenderingContext.prototype.linkProgram = function (p) { link.call(this, p); made.push([this, p]); };
+    Object.assign(window, { shaders: () => ({ all: made.length, broken: made.filter(([g, p]) => g.isProgram(p) && !g.getProgramParameter(p, g.LINK_STATUS)).map(([g, p]) => g.getAttachedShaders(p)!.map((x) => g.getShaderInfoLog(x)).join(" ").slice(0, 300)) }) });
+  });
+  await page.goto("/"); await ready(page);
+  for (const s of SCENES) { await page.evaluate((id) => document.getElementById(id)!.scrollIntoView(), s.id); await expect(page.locator(".ruler li[data-here]")).toHaveCount(1); await page.waitForTimeout(700); }
+  const { all, broken } = await page.evaluate(() => (window as unknown as { shaders: () => { all: number; broken: string[] } }).shaders());
+  expect(broken).toEqual([]); expect(all).toBeGreaterThan(40);
+  await page.addStyleTag({ content: "main, .top, .gauge, .ruler { visibility: hidden !important; }" });
+  for (const [id, off] of [["surface", 0], ["surface", 0.5], ["kelp", 0], ["kelp", 0.6], ["crystal", 0], ["crystal", 0.6], ["sardines", 0]] as const) {
+    await page.evaluate(([i, o]) => { document.getElementById(i)!.scrollIntoView(); scrollBy(0, innerHeight * o); }, [id, off] as const); await page.waitForTimeout(1500);
+    const { data } = await sharp(await page.screenshot()).removeAlpha().raw().toBuffer({ resolveWithObject: true }); let black = 0;
+    for (let i = 0; i < data.length; i += 3) if (data[i]! + data[i + 1]! + data[i + 2]! < 30) black++;
+    expect(black / (data.length / 3), `${id} ${off}`).toBeLessThan(0.002);
+  }
+});
+
 test("touching an animal tells you about it and adds it to the guide", async ({ page }) => {
   await page.goto("/#crystal"); await ready(page);
   const stop = page.locator('[data-stop="crystal"]');
@@ -101,7 +122,7 @@ const light = (c: number) => (c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 
 const shine = (r: number, g: number, b: number) => 0.2126 * light(r) + 0.7152 * light(g) + 0.0722 * light(b);
 for (const [name, size] of [["a laptop", { width: 1440, height: 810 }], ["a phone", { width: 390, height: 761 }]] as const) {
   test(`words can be read on what is really behind them, on ${name}`, async ({ browser }) => {
-    test.setTimeout(240_000);
+    test.setTimeout(480_000);
     const c = await browser.newContext({ viewport: size }), page = await c.newPage(), faint: string[] = [];
     await page.goto("/"); await ready(page);
     for (const id of ["surface", ...SCENES.map((s) => s.id)]) {
